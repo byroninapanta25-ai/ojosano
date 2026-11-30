@@ -26,7 +26,7 @@ import java.util.Locale;
 
 /**
  * OjoSano para Android: una sola pantalla con un WebView que abre la app web
- * (assets/www/index.html, el mismo OjoSano.html de un solo archivo).
+ * (assets/www/: la app web en archivos separados, la misma que usa el iPhone).
  *
  * - La página se sirve desde https://appassets.androidplatform.net/ para que el
  *   navegador la trate como "segura" y deje usar la cámara (getUserMedia).
@@ -245,11 +245,12 @@ public class MainActivity extends Activity {
                 salida.close();
 
                 final Uri uri = Uri.parse("content://" + Archivos.AUTORIDAD + "/" + limpio);
+                final String tipoArchivo = Archivos.tipo(limpio);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
                         Intent enviar = new Intent(Intent.ACTION_SEND);
-                        enviar.setType("image/jpeg");
+                        enviar.setType(tipoArchivo);
                         enviar.putExtra(Intent.EXTRA_STREAM, uri);
                         enviar.putExtra(Intent.EXTRA_TEXT, texto);
                         enviar.putExtra(Intent.EXTRA_SUBJECT, titulo);

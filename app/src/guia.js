@@ -51,6 +51,22 @@ export function analizarCuadro(video) {
   // Misma zona que se recorta al tomar la foto: el cuadrado del círculo guía.
   const lado = Math.min(w, h) * PROPORCION_CIRCULO;
   ctx.drawImage(video, (w - lado) / 2, (h - lado) / 2, lado, lado, 0, 0, LADO, LADO);
+  return medir(true);
+}
+
+/**
+ * Revisa una foto ya recortada (canvas 224 × 224) con las mismas reglas,
+ * sin mirar el movimiento. Sirve para fotos de la galería y como segunda
+ * opinión antes de mostrar el resultado.
+ * @returns {{ pareceOjo: boolean, clave: string, checks: Object }}
+ */
+export function revisarFoto(canvas) {
+  ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, LADO, LADO);
+  const r = medir(false);
+  return { pareceOjo: r.checks.ojo, clave: r.clave, checks: r.checks, valores: r.valores };
+}
+
+function medir(enVivo) {
   const { data } = ctx.getImageData(0, 0, LADO, LADO);
 
   // Luminancia de cada píxel, solo dentro del círculo.
@@ -141,15 +157,15 @@ export function analizarCuadro(video) {
 
   // ---- 6. Quieto: diferencia con el cuadro anterior
   let movimiento = 0;
-  if (anterior) {
+  if (enVivo && anterior) {
     let d = 0;
     for (let i = 0; i < lum.length; i++) if (dentro[i]) d += Math.abs(lum[i] - anterior[i]);
     movimiento = d / n;
   }
-  anterior = lum;
+  if (enVivo) anterior = lum;
   const quieto = movimiento <= UMBRALES.movimientoMax;
 
-  const checks = { luz, centrado, distancia: distancia === 'ok', abierto, enfocado, quieto };
+  const checks = { ojo: hayIris, luz, centrado, distancia: distancia === 'ok', abierto, enfocado, quieto };
   const valoresMedidos = { brillo, fraccionQuemada, radio, distanciaCentro, compacto: dispersion / radio12, nitidez, movimiento };
 
   // Mensaje según prioridad: lo más importante primero.

@@ -53,18 +53,74 @@ export function apagarCamara(video) {
  * @param proporcion  qué parte del lado más corto se toma (1 = todo)
  * @returns un <canvas> de 224 × 224 px
  */
-function recortarCentro(fuente, ancho, alto, proporcion) {
+function recortarCentro(fuente, ancho, alto, proporcion, tamano = TAMANO) {
   const lado = Math.min(ancho, alto) * proporcion;
   const x = (ancho - lado) / 2;
   const y = (alto - lado) / 2;
 
   const canvas = document.createElement('canvas');
-  canvas.width = TAMANO;
-  canvas.height = TAMANO;
+  canvas.width = tamano;
+  canvas.height = tamano;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(fuente, x, y, lado, lado, 0, 0, TAMANO, TAMANO);
+  ctx.drawImage(fuente, x, y, lado, lado, 0, 0, tamano, tamano);
   return canvas;
+}
+
+/**
+ * Acerca un poco la imagen (recorta el centro y vuelve a 224 × 224).
+ * Se usa para analizar la misma foto "un poco más de cerca" y comparar.
+ */
+export function acercar(canvas, proporcion = 0.85) {
+  return recortarCentro(canvas, canvas.width, canvas.height, proporcion);
+}
+
+/** Foto más grande (448 × 448) del mismo recorte, para guardar en el modo voluntarios. */
+export function capturarGrandeDesdeVideo(video) {
+  return recortarCentro(video, video.videoWidth, video.videoHeight, PROPORCION_CIRCULO, 448);
+}
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Toma varias fotos seguidas del video (por defecto 3, separadas 120 ms).
+ * Analizar varias y promediar da un resultado más estable que una sola.
+ */
+export async function capturarVariasDesdeVideo(video, cantidad = 3, separacion = 120) {
+  const fotos = [capturarDesdeVideo(video)];
+  for (let i = 1; i < cantidad; i++) {
+    await esperar(separacion);
+    if (!video.videoWidth) break;
+    fotos.push(capturarDesdeVideo(video));
+  }
+  return fotos;
+}
+
+// ---------- Linterna (luz de la cámara trasera) ----------
+// Funciona en Chrome y en la app de Android. En iPhone el navegador no lo permite:
+// ahí el botón no aparece.
+function pistaVideo() {
+  return flujo?.getVideoTracks?.()[0] ?? null;
+}
+
+export function linternaDisponible() {
+  const pista = pistaVideo();
+  try {
+    return Boolean(pista?.getCapabilities?.().torch);
+  } catch {
+    return false;
+  }
+}
+
+export async function ponerLinterna(encendida) {
+  const pista = pistaVideo();
+  if (!pista) return false;
+  try {
+    await pista.applyConstraints({ advanced: [{ torch: encendida }] });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

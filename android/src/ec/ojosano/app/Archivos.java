@@ -41,6 +41,14 @@ public class Archivos extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        return tipo(uri.getLastPathSegment());
+    }
+
+    /** Tipo de archivo según la extensión (fotos .jpg o el .zip del modo voluntarios). */
+    static String tipo(String nombre) {
+        if (nombre != null && nombre.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+            return "application/zip";
+        }
         return "image/jpeg";
     }
 

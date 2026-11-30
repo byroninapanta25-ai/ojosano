@@ -11,6 +11,12 @@ Pasos:
   3. Evaluación UNA vez en test/ (y en data/propias/ si hay fotos), Grad-CAM, exportación a TF.js,
      9 fotos de demo con la clase de Python (paridad), y copia todo a app/public/.
 
+Pasos extra (opcionales):
+  4. Detector "¿es un ojo?":  --negativas carpeta_con_fotos_que_no_son_ojos  (por ejemplo Imagenette)
+     Entrena una regresión logística sobre las huellas del modelo y crea public/model/es_ojo.json.
+  5. Fotos de voluntarios (modo voluntarios de la app):  --propias fotos_ojosano.zip
+     Las mide con el modelo y, con --entrenar-con-propias, usa el 70 % para entrenar.
+
 La revisión manual de fotos (retinas, dibujos, marcas de agua) NO se automatiza: usa el
 cuaderno 01 para mirarlas y pon los nombres de archivo a quitar en ml/quitar.txt (uno por línea).
 """
@@ -148,6 +154,56 @@ def preparar_datos(raw: Path):
     print('✓ Sin fuga de datos entre particiones')
     (DATA / 'propias' / 'normal').mkdir(parents=True, exist_ok=True)
     return manifest
+
+
+# ---------------------------------------------------------------- 1b. FOTOS DE VOLUNTARIOS
+def importar_propias(origen: Path, para_entrenar=False):
+    """Copia las fotos del .zip del modo voluntarios a data/propias/<clase>/.
+    Con para_entrenar=True, el 70 % de cada clase va a split/train y el 30 % queda
+    en data/propias/ para medir (así nunca se mide con fotos usadas al entrenar)."""
+    from sklearn.model_selection import train_test_split
+    print('\n== 1b. Fotos de voluntarios ==')
+    tmp = DATA / 'propias_zip'
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    if origen.is_dir():
+        shutil.copytree(origen, tmp)
+    else:
+        with zipfile.ZipFile(origen) as z:
+            z.extractall(tmp)
+    destino = DATA / 'propias'
+    for clase in CLASES:
+        fotos = sorted(p for p in (tmp / clase).glob('*') if p.suffix.lower() in EXT) if (tmp / clase).exists() else []
+        if not fotos:
+            continue
+        medir = fotos
+        if para_entrenar and len(fotos) >= 5:
+            entrenar_f, medir = train_test_split(fotos, test_size=0.30, random_state=SEMILLA)
+            for f in entrenar_f:
+                d = DATA / 'split' / 'train' / clase / f'propia_{f.name}'
+                d.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, d)
+        (destino / clase).mkdir(parents=True, exist_ok=True)
+        for f in medir:
+            shutil.copy2(f, destino / clase / f.name)
+        print(f'{clase:9s}: {len(fotos)} fotos ({len(fotos) - len(medir)} para entrenar, {len(medir)} para medir)')
+
+
+def medir_propias(modelo):
+    """Exactitud por clase en las fotos de voluntarios (data/propias/<clase>/)."""
+    from PIL import Image
+    res = {}
+    for i, clase in enumerate(CLASES):
+        fotos = sorted(p for p in (DATA / 'propias' / clase).glob('*') if p.suffix.lower() in EXT)
+        if not fotos:
+            continue
+        x = np.stack([np.array(Image.open(p).convert('RGB').resize((TAM, TAM), Image.BILINEAR)) for p in fotos]).astype('float32')
+        pred = modelo.predict(x, verbose=0)
+        res[clase] = {'n': len(fotos), 'bien': float((pred.argmax(1) == i).mean()),
+                      'seguras_70': float(((pred.argmax(1) == i) & (pred.max(1) >= 0.7)).mean())}
+        print(f"Fotos propias {clase}: {res[clase]['bien']:.1%} bien clasificadas de {len(fotos)} "
+              f"({res[clase]['seguras_70']:.1%} con confianza ≥ 70 %)")
+    return res
 
 
 # ---------------------------------------------------------------- 2. ENTRENAMIENTO
@@ -293,12 +349,10 @@ def evaluar_y_exportar(copiar_a_app=True):
             plt.axis('off')
         plt.tight_layout(); plt.savefig(RESULTADOS / 'ejemplos_errores.png', dpi=150); plt.close()
 
-    especificidad = None
-    propias = sorted((DATA / 'propias' / 'normal').glob('*'))
+    propias = medir_propias(modelo)
+    especificidad = propias.get('normal', {}).get('bien')
     if propias:
-        x = np.stack([np.array(Image.open(p).convert('RGB').resize((TAM, TAM))) for p in propias]).astype('float32')
-        especificidad = float((modelo.predict(x, verbose=0).argmax(1) == 0).mean())
-        print(f'Normal bien clasificado en fotos propias: {especificidad:.1%}')
+        (RESULTADOS / 'propias.json').write_text(json.dumps(propias, indent=2) + '\n')
 
     # Grad-CAM
     base = modelo.get_layer('mobilenetv2_1.00_224')
@@ -389,10 +443,150 @@ def evaluar_y_exportar(copiar_a_app=True):
     return labels
 
 
+def cargar_modelo_keras():
+    """Carga models/ojosano_v1.h5; si no está (por ejemplo en otra computadora),
+    reconstruye el modelo desde la versión TensorFlow.js de app/public/model/."""
+    import tf_keras as keras
+    h5 = MODELS / 'ojosano_v1.h5'
+    if h5.exists():
+        return keras.models.load_model(h5)
+    carpeta = APP_PUBLIC / 'model'
+    j = json.loads((carpeta / 'model.json').read_text())
+    modelo = keras.models.model_from_json(json.dumps(j['modelTopology']['model_config']))
+    manifiesto = j['weightsManifest'][0]
+    datos = b''.join((carpeta / r).read_bytes() for r in manifiesto['paths'])
+    pesos, pos = [], 0
+    for spec in manifiesto['weights']:
+        n = int(np.prod(spec['shape'])) if spec['shape'] else 1
+        pesos.append(np.frombuffer(datos, 'float32', n, pos).reshape(spec['shape']))
+        pos += n * 4
+    modelo.set_weights(pesos)
+    print('Modelo reconstruido desde app/public/model (TensorFlow.js)')
+    return modelo
+
+
+# ---------------------------------------------------------------- 4. DETECTOR "¿ES UN OJO?"
+def entrenar_es_ojo(negativas: Path, copiar_a_app=True):
+    """El modelo de 3 clases SIEMPRE elige una clase, aunque le muestres una mano o una mesa.
+    Este detector mira las mismas "huellas" (salida de la capa gap, 1280 números) y aprende
+    a separar fotos de ojos de fotos que no son ojos. En la app, si dice "no es un ojo",
+    el semáforo queda en amarillo y pide repetir la foto.
+
+    Positivas: fotos de entrenamiento y validación (todas las clases) + fotos propias,
+               con cambios de color, gris, desenfoque y recortes (para parecerse a fotos de celular).
+    Negativas: cualquier carpeta con fotos que no son ojos (p. ej. Imagenette), más imágenes
+               sintéticas (colores lisos, ruido, degradados).
+    El umbral se elige para dejar pasar el 99 % de los ojos de validación."""
+    import tensorflow as tf
+    import tf_keras as keras
+    from PIL import Image, ImageFilter, ImageOps, ImageEnhance
+    from sklearn.linear_model import LogisticRegression
+
+    print('\n== 4. Detector "¿es un ojo?" ==')
+    rng = np.random.default_rng(SEMILLA)
+    modelo = cargar_modelo_keras()
+    huellas_modelo = keras.Model(modelo.input, modelo.get_layer('gap').output)
+
+    def cuadrado(im):
+        lado = min(im.size)
+        izq, arr = (im.width - lado) // 2, (im.height - lado) // 2
+        return im.crop((izq, arr, izq + lado, arr + lado))
+
+    def variantes(im, n):
+        """Versiones parecidas a fotos de celular: luz, color, gris, desenfoque, zoom, espejo."""
+        salida = [cuadrado(im)]
+        for _ in range(n):
+            v = cuadrado(im)
+            z = rng.uniform(0.65, 1.0)
+            lado = int(v.width * z)
+            x0, y0 = rng.integers(0, v.width - lado + 1, 2)
+            v = v.crop((x0, y0, x0 + lado, y0 + lado))
+            if rng.random() < 0.5: v = ImageOps.mirror(v)
+            if rng.random() < 0.25: v = ImageOps.grayscale(v).convert('RGB')
+            v = ImageEnhance.Brightness(v).enhance(rng.uniform(0.6, 1.4))
+            v = ImageEnhance.Color(v).enhance(rng.uniform(0.6, 1.4))
+            v = ImageEnhance.Contrast(v).enhance(rng.uniform(0.7, 1.3))
+            if rng.random() < 0.3: v = v.filter(ImageFilter.GaussianBlur(rng.uniform(0.5, 2.0)))
+            salida.append(v)
+        return salida
+
+    def huellas(imagenes):
+        x = np.stack([np.array(i.convert('RGB').resize((TAM, TAM), Image.BILINEAR)) for i in imagenes]).astype('float32')
+        return huellas_modelo.predict(x, batch_size=64, verbose=0)
+
+    def leer(rutas, n_var):
+        h = []
+        for k in range(0, len(rutas), 64):
+            lote = []
+            for r in rutas[k:k + 64]:
+                try:
+                    lote += variantes(Image.open(r).convert('RGB'), n_var)
+                except Exception:
+                    pass
+            if lote:
+                h.append(huellas(lote))
+        return np.concatenate(h) if h else np.zeros((0, 1280), 'float32')
+
+    split = DATA / 'split'
+    fotos = lambda carpeta: sorted(p for p in carpeta.rglob('*') if p.suffix.lower() in EXT)
+    pos_train = fotos(split / 'train') + fotos(DATA / 'propias')
+    pos_val = fotos(split / 'val')
+    neg = fotos(negativas)
+    rng.shuffle(neg)
+    corte = int(len(neg) * 0.8)
+    neg_train, neg_val = neg[:corte], neg[corte:]
+    print(f'Ojos: {len(pos_train)} entrenamiento, {len(pos_val)} validación · '
+          f'No ojos: {len(neg_train)} entrenamiento, {len(neg_val)} validación')
+
+    # Sintéticas: colores lisos, degradados y ruido (lo que sale si se tapa la cámara o apunta a una pared).
+    sinteticas = []
+    for _ in range(300):
+        tipo = rng.integers(3)
+        if tipo == 0:
+            arr = np.ones((TAM, TAM, 3)) * rng.integers(0, 256, 3)
+        elif tipo == 1:
+            t = np.linspace(0, 1, TAM)[None, :, None]
+            arr = rng.integers(0, 256, 3) * t + rng.integers(0, 256, 3) * (1 - t)
+            arr = np.repeat(arr, TAM, 0)
+        else:
+            arr = rng.normal(rng.uniform(40, 200), rng.uniform(5, 60), (TAM, TAM, 3))
+        sinteticas.append(Image.fromarray(np.clip(arr, 0, 255).astype('uint8')))
+
+    Xp = leer(pos_train, 3)
+    Xn = np.concatenate([leer(neg_train, 0), huellas(sinteticas)])
+    X = np.concatenate([Xp, Xn])
+    y = np.concatenate([np.ones(len(Xp)), np.zeros(len(Xn))])
+    clf = LogisticRegression(C=0.5, max_iter=3000, class_weight='balanced')
+    clf.fit(X, y)
+
+    Vp = leer(pos_val, 2)  # validación: foto original + 2 variantes
+    Vn = leer(neg_val, 0)
+    pp, pn = clf.predict_proba(Vp)[:, 1], clf.predict_proba(Vn)[:, 1]
+    # Umbral bajo a propósito: las fotos reales de celular se parecen menos al dataset,
+    # y es peor rechazar un ojo de verdad que dejar pasar una foto rara (igual queda en amarillo
+    # si el modelo duda). Deja pasar ≥ 99 % de los ojos de validación.
+    umbral = float(min(0.2, np.quantile(pp, 0.01)))
+    metricas = {'ojos_aceptados': float((pp >= umbral).mean()), 'no_ojos_rechazados': float((pn < umbral).mean()),
+                'n_ojos_val': int(len(pp)), 'n_no_ojos_val': int(len(pn))}
+    print(f"Umbral {umbral:.3f}: acepta {metricas['ojos_aceptados']:.1%} de los ojos y rechaza "
+          f"{metricas['no_ojos_rechazados']:.1%} de lo que no es ojo (validación)")
+
+    datos = {'version': 'es_ojo_v1', 'w': [round(float(v), 6) for v in clf.coef_[0]],
+             'b': round(float(clf.intercept_[0]), 6), 'umbral': round(umbral, 4), 'metricas': metricas}
+    (MODELS / 'es_ojo.json').write_text(json.dumps(datos))
+    if copiar_a_app:
+        shutil.copy2(MODELS / 'es_ojo.json', APP_PUBLIC / 'model' / 'es_ojo.json')
+        print('✓ es_ojo.json copiado a app/public/model/')
+    return datos
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description='OjoSano: datos → entrenamiento → exportación')
     ap.add_argument('--dataset', help='.zip de Mendeley o carpeta descomprimida')
-    ap.add_argument('--solo', choices=['datos', 'entrenar', 'exportar'], help='hacer solo un paso')
+    ap.add_argument('--solo', choices=['datos', 'entrenar', 'exportar', 'es_ojo', 'propias'], help='hacer solo un paso')
+    ap.add_argument('--negativas', help='carpeta con fotos que NO son ojos (para el detector es_ojo)')
+    ap.add_argument('--propias', help='.zip (o carpeta) del modo voluntarios de la app')
+    ap.add_argument('--entrenar-con-propias', action='store_true', help='usar el 70 %% de las fotos propias para entrenar')
     ap.add_argument('--epocas1', type=int, default=15)
     ap.add_argument('--epocas2', type=int, default=10)
     ap.add_argument('--sin-fase2', action='store_true')
@@ -401,7 +595,14 @@ if __name__ == '__main__':
         if not a.dataset:
             ap.error('falta --dataset')
         preparar_datos(descomprimir(Path(a.dataset)))
+    if a.propias and a.solo in (None, 'datos', 'propias'):
+        importar_propias(Path(a.propias), a.entrenar_con_propias)
     if a.solo in (None, 'entrenar'):
         entrenar(a.epocas1, a.epocas2, not a.sin_fase2)
     if a.solo in (None, 'exportar'):
         evaluar_y_exportar()
+    if a.solo == 'propias':
+        import tf_keras as keras
+        medir_propias(cargar_modelo_keras())
+    if a.negativas and a.solo in (None, 'es_ojo'):
+        entrenar_es_ojo(Path(a.negativas))

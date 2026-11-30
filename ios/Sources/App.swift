@@ -166,10 +166,21 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             voz.speak(frase)
         case "compartir":
             guard let b = m["b"] as? String,
-                  let datos = Data(base64Encoded: b, options: .ignoreUnknownCharacters),
-                  let foto = UIImage(data: datos) else { return }
+                  let datos = Data(base64Encoded: b, options: .ignoreUnknownCharacters) else { return }
             let texto = (m["t"] as? String) ?? ""
-            let compartir = UIActivityViewController(activityItems: [foto, texto], applicationActivities: nil)
+            var elementos: [Any] = []
+            if let foto = UIImage(data: datos) {
+                elementos = [foto, texto]
+            } else {
+                // Otros archivos (el .zip del modo voluntarios): se comparten como archivo.
+                let nombre = ((m["n"] as? String) ?? "ojosano.zip")
+                    .components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-")).inverted)
+                    .joined(separator: "_")
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent(nombre)
+                guard (try? datos.write(to: url, options: .atomic)) != nil else { return }
+                elementos = [url]
+            }
+            let compartir = UIActivityViewController(activityItems: elementos, applicationActivities: nil)
             compartir.popoverPresentationController?.sourceView = view
             compartir.popoverPresentationController?.sourceRect =
                 CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
