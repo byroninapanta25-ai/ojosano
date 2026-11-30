@@ -44,8 +44,11 @@ export async function cargarModelo() {
   }
 
   // Si WebGL (la tarjeta gráfica) no está disponible, se usa la CPU.
+  tf.enableProdMode(); // sin revisiones extra de depuración: más rápido
   try {
-    await tf.setBackend('webgl');
+    if (!(await tf.setBackend('webgl'))) throw new Error('sin WebGL');
+    // Reutiliza los programas de la GPU aunque cambie el tamaño: menos esperas.
+    tf.env().set('WEBGL_USE_SHAPES_UNIFORMS', true);
   } catch {
     await tf.setBackend('cpu');
   }
@@ -55,17 +58,17 @@ export async function cargarModelo() {
   else if (info.pesos_base64) modelo = await cargarDesdeBase64();
   else modelo = await tf.loadLayersModel(`${RUTA}model.json`);
 
-  // "Calentamiento": la primera predicción siempre es lenta porque el
-  // navegador prepara la GPU. La hacemos ahora con una imagen vacía para
-  // que la foto real se analice rápido.
-  tf.tidy(() => modelo.predict(tf.zeros([1, TAMANO, TAMANO, 3])));
+  await cargarDetector(embebido);
 
   return info;
 }
 
-/** Convierte texto base64 en bytes. */
+/** Convierte texto base64 en bytes (con un bucle simple: rápido incluso en celulares). */
 function base64ABytes(texto) {
-  return Uint8Array.from(atob(texto.trim()), (c) => c.charCodeAt(0));
+  const binario = atob(texto.trim());
+  const bytes = new Uint8Array(binario.length);
+  for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+  return bytes;
 }
 
 /** Versión HTML de un solo archivo: topología y pesos (base64) vienen dentro de la página. */
@@ -109,38 +112,194 @@ async function cargarDesdeBase64() {
 }
 
 /**
- * Analiza un <canvas> de 224 × 224 px con la foto recortada.
- * Devuelve { probabilidades: {normal: 0.9, ...}, ms: tiempo en milisegundos }.
+ * Prepara las piezas del modelo para analizar "por dentro" (una vez):
+ *   imagen → reescalado → MobileNetV2 → mapa de 7 × 7 × 1280 → promedio → Dense(3)
+ * Separarlas permite, con un solo cálculo, sacar las probabilidades, el mapa de
+ * calor (dónde miró la IA) y las "huellas" de la foto para saber si es un ojo.
  */
-export async function predecir(canvas) {
+let piezas = null;
+function obtenerPiezas() {
+  if (piezas) return piezas;
+  const capa = (nombre) => modelo.layers.find((l) => l.name === nombre);
+  const base = modelo.layers.find((l) => l.getClassName() === 'Functional' || l.getClassName() === 'Model');
+  const densa = capa('clases') ?? modelo.layers[modelo.layers.length - 1];
+  const [W, b] = densa.getWeights(); // W: [1280, 3], b: [3]
+  // Submodelo: imagen → (mapa 7 × 7 × 1280, huellas 1280). predict() es más rápido
+  // que ir capa por capa.
+  let sub = null;
+  try {
+    const gap = capa('gap');
+    sub = tf.model({ inputs: modelo.inputs, outputs: [gap.input, gap.output] });
+  } catch (e) {
+    console.warn('Sin submodelo, se usa el camino lento', e);
+  }
+  piezas = { reescalado: capa('preprocesado'), base, W, b, sub };
+  return piezas;
+}
+
+/** Copia del canvas en espejo (izquierda ↔ derecha). */
+function espejo(canvas) {
+  const c = document.createElement('canvas');
+  c.width = canvas.width;
+  c.height = canvas.height;
+  const ctx = c.getContext('2d');
+  ctx.translate(c.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(canvas, 0, 0);
+  return c;
+}
+
+/**
+ * Analiza un ojo de forma "adaptativa":
+ *  - Primero la foto tal cual. Si el resultado es claro (≥ 90 % y el detector
+ *    está seguro), listo: es lo más rápido.
+ *  - Si no es claro, analiza también la segunda foto en espejo y promedia.
+ *    Si las dos no opinan lo mismo, la foto se marca como dudosa (amarillo).
+ *
+ * @param fotos  lista de <canvas> 224 × 224 (la primera es la que se muestra)
+ * @returns {{
+ *   probabilidades: {normal, catarata, ojo_rojo},   // promedio de todas las vistas
+ *   acuerdo: number,      // fracción de vistas que eligen la misma clase que el promedio
+ *   vistas: number,       // cuántas imágenes se analizaron
+ *   calor: Float32Array,  // mapa 7 × 7 (0..1) de la primera foto para la clase ganadora
+ *   ladoCalor: number,
+ *   esOjo: number|null,   // 0..1 según el detector de ojos (null si no hay detector)
+ *   ms: number
+ * }}
+ */
+export async function analizarFotos(fotos, { forzarDos = false } = {}) {
   if (!modelo) throw new Error('El modelo todavía no está cargado');
   const inicio = performance.now();
+  const clases = info.clases;
 
-  const salida = tf.tidy(() => {
-    // Convertimos los píxeles a un tensor [224, 224, 3] con valores 0..255.
-    let x = tf.browser.fromPixels(canvas).toFloat();
+  // 1ª vista: la foto tal cual. Si el resultado es claro, no hace falta más (rápido).
+  const primera = await pasada(fotos[0], true);
+  const vistas = [primera];
+  const clara = (v) =>
+    Math.max(...v.probs) >= SEGURIDAD && (v.esOjo === null || v.esOjo >= 0.9 || v.esOjo <= 0.1);
 
-    // Preprocesado: debe ser IGUAL al que se usó al entrenar.
-    // - "0_255": el modelo de Colab trae su propia capa de reescalado,
-    //   así que le pasamos los píxeles tal cual.
-    // - "menos1_1": modelos que esperan valores entre -1 y 1
-    //   (por ejemplo, el prototipo de Teachable Machine).
-    if (info.preprocesado === 'menos1_1') {
-      x = x.div(127.5).sub(1);
-    }
+  // 2ª vista solo si la primera no es clara: la siguiente foto (o la misma) en espejo.
+  if (forzarDos || !clara(primera)) {
+    vistas.push(await pasada(espejo(fotos[1] ?? fotos[0]), false));
+  }
 
-    return modelo.predict(x.expandDims(0)); // [1, 3]
+  const promedio = clases.map((_, j) => vistas.reduce((s, v) => s + v.probs[j], 0) / vistas.length);
+  const ganadora = promedio.indexOf(Math.max(...promedio));
+  const acuerdo =
+    vistas.filter((v) => v.probs.indexOf(Math.max(...v.probs)) === ganadora).length / vistas.length;
+  const esOjo = detectorOjo ? vistas.reduce((s, v) => s + v.esOjo, 0) / vistas.length : null;
+
+  // Mapa de calor (CAM) de la primera foto: los 1280 mapas pesados por cuánto aportan a la clase ganadora.
+  const calorT = tf.tidy(() => {
+    const cam = primera.mapa.mul(W_(ganadora)).sum(2).relu();
+    return cam.div(cam.max().add(1e-6));
   });
-
-  const valores = await salida.data();
-  salida.dispose();
+  const ladoCalor = calorT.shape[0];
+  const calor = await calorT.data();
+  tf.dispose([calorT, primera.mapa]);
 
   const probabilidades = {};
-  info.clases.forEach((clase, i) => {
-    probabilidades[clase] = valores[i];
-  });
+  clases.forEach((c, i) => (probabilidades[c] = promedio[i]));
+  return {
+    probabilidades,
+    acuerdo,
+    vistas: vistas.length,
+    calor,
+    ladoCalor,
+    esOjo,
+    ms: Math.round(performance.now() - inicio),
+  };
+}
 
-  return { probabilidades, ms: Math.round(performance.now() - inicio) };
+// Si la clase ganadora llega a este valor en la 1ª vista, no se analiza la 2ª.
+const SEGURIDAD = 0.9;
+
+/** Columna de pesos de una clase, con forma [1, 1, 1280] para multiplicar el mapa. */
+function W_(clase) {
+  const { W } = obtenerPiezas();
+  return W.slice([0, clase], [-1, 1]).reshape([1, 1, -1]);
+}
+
+/**
+ * Pasa UNA imagen por el modelo. Devuelve probabilidades, "¿es ojo?" y,
+ * si conMapa, el mapa 7 × 7 × 1280 (tensor: hay que liberarlo después).
+ */
+async function pasada(canvas, conMapa) {
+  const { reescalado, base, W, b, sub } = obtenerPiezas();
+  const [probsT, mapaT] = tf.tidy(() => {
+    let x = tf.browser.fromPixels(canvas).toFloat().expandDims(0);
+    if (info.preprocesado === 'menos1_1') x = x.div(127.5).sub(1);
+    let mapa, huellas;
+    if (sub) {
+      [mapa, huellas] = sub.predict(x); // [1, 7, 7, 1280] y [1, 1280]
+    } else {
+      mapa = base.apply(reescalado ? reescalado.apply(x) : x);
+      huellas = mapa.mean([1, 2]); // (= capa "gap")
+    }
+    const probs = tf.softmax(huellas.matMul(W).add(b)).squeeze([0]);
+    const ojo = detectorOjo ? tf.sigmoid(huellas.matMul(detectorOjo.w).add(detectorOjo.b)).reshape([1]) : tf.zeros([1]);
+    // Todo en un solo tensor para leerlo de la GPU de una vez (cada lectura cuesta tiempo).
+    return [tf.concat([probs, ojo]), conMapa ? mapa.squeeze([0]) : null];
+  });
+  const datos = await probsT.data();
+  probsT.dispose();
+  const n = info.clases.length;
+  return {
+    probs: Array.from(datos.slice(0, n)),
+    esOjo: detectorOjo ? datos[n] : null,
+    mapa: mapaT,
+  };
+}
+
+/**
+ * "Calentamiento": la primera vez que se usa, la tarjeta gráfica tarda en
+ * preparar sus programas. Se hace con imágenes vacías del MISMO tamaño que
+ * las reales (1 imagen), justo después de cargar,
+ * mientras la persona lee el aviso. Así la foto real se analiza rápido.
+ */
+let calentado = null;
+export function calentarModelo() {
+  if (!calentado) {
+    const vacia = document.createElement('canvas');
+    vacia.width = TAMANO;
+    vacia.height = TAMANO;
+    calentado = analizarFotos([vacia], { forzarDos: true }).catch(() => null);
+  }
+  return calentado;
+}
+
+/**
+ * Compatibilidad: analiza una sola foto (sin espejo) y devuelve las probabilidades.
+ */
+export async function predecir(canvas) {
+  const r = await analizarFotos([canvas]);
+  return { probabilidades: r.probabilidades, ms: r.ms };
+}
+
+// ---------- Detector "¿es un ojo?" ----------
+// Regresión logística sobre las huellas (1280 números) que ya calcula el modelo.
+// Se entrena con ml/pipeline.py (paso es_ojo) y se guarda en public/model/es_ojo.json.
+let detectorOjo = null;
+async function cargarDetector(embebido) {
+  try {
+    let datos = embebido?.esOjo ?? null;
+    if (!datos && !embebido) {
+      const r = await fetch(`${RUTA}es_ojo.json`);
+      if (r.ok) datos = await r.json();
+    }
+    if (!datos?.w) return;
+    detectorOjo = {
+      w: tf.tensor2d(datos.w, [datos.w.length, 1]),
+      b: tf.scalar(datos.b),
+      umbral: datos.umbral ?? 0.5,
+    };
+  } catch {
+    detectorOjo = null; // sin detector: se usa solo la revisión por reglas
+  }
+}
+
+export function umbralOjo() {
+  return detectorOjo?.umbral ?? null;
 }
 
 export function infoModelo() {

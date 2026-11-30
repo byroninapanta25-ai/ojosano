@@ -1,10 +1,12 @@
 plugins { id 'com.android.application' }
 
-// Copia OjoSano.html (generado con: cd app && npm run html) como assets/www/index.html
-def htmlUnico = file('../../OjoSano.html')
+// Copia la app web en archivos separados (generada con: cd app && ARTIFACT=1 npx vite build)
+// como assets/www/. Así el modelo se lee directo como archivo .bin y la app abre
+// mucho más rápido que con el HTML único de 13 MB.
+def appWeb = file('../../app/dist-artifact')
 def carpetaAssets = layout.buildDirectory.dir('assets-ojosano')
 tasks.register('copiarHtml', Copy) {
-    from(htmlUnico) { rename { 'index.html' } }
+    from(appWeb)
     into(carpetaAssets.map { it.dir('www') })
 }
 preBuild.dependsOn 'copiarHtml'

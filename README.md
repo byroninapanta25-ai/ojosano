@@ -35,7 +35,7 @@ ojosano/
     ├── index.html             # las pantallas (los textos vienen de textos.js)
     ├── vite.config.js         # Vite + PWA (service worker y manifest)
     ├── public/
-    │   ├── model/             # model.json + .bin + labels.json
+    │   ├── model/             # model.json + .bin + labels.json + es_ojo.json (detector)
     │   ├── demo/              # 9 fotos de demo + demo.json + ATRIBUCION.txt
     │   └── icons/
     ├── scripts/
@@ -47,7 +47,13 @@ ojosano/
         ├── modelo.js          # carga y predicción con TensorFlow.js
         ├── resultado.js       # umbral 70 % y semáforo
         ├── compartir.js       # Web Share API con respaldo de descarga
-        ├── textos.js          # TODOS los textos en español
+        ├── guia.js            # guía en vivo (luz, distancia, enfoque) y disparo automático
+        ├── calor.js           # mapa de calor "dónde miró la IA"
+        ├── qr.js              # código QR para descargar la app
+        ├── registro.js        # registro de ojos (IndexedDB) y exportación .zip
+        ├── zip.js             # arma el .zip en el navegador
+        ├── textos.js          # TODOS los textos en español (+ selector de idioma)
+        ├── textos_kichwa.js   # borrador en kichwa (revisar con hablante)
         └── estilos.css
 ```
 
@@ -132,18 +138,41 @@ python pipeline.py --dataset ruta/al/dataset-de-mendeley.zip
 
 ## Cómo funciona la app
 
-1. **Inicio**: carga el modelo en segundo plano; "Empezar" se activa cuando está listo.
-2. **Aviso**: texto de tamizaje y casilla "Entiendo". No se avanza sin marcarla, y se pide **en cada uso**.
-3. **Captura**: cámara trasera con círculo guía y consejos. Recorta al círculo y reduce a 224 × 224. También se puede subir una foto de la galería.
-4. **Resultado** (umbral 70 %):
+1. **Inicio**: carga el modelo en segundo plano; "Empezar" se activa cuando está listo. Arriba a la derecha se elige el idioma (**Español / Kichwa**).
+2. **Aviso**: texto de tamizaje y casilla "Entiendo". No se avanza sin marcarla, y se pide **en cada uso**. Luego se elige **"Revisar los dos ojos"** (recomendado) o **"Solo un ojo"**.
+3. **Captura** (primero el ojo derecho, luego el izquierdo): círculo guía con voz y disparo automático. En la cámara trasera aparece el botón **Linterna** si el celular lo permite (Android; el iPhone no deja usarla desde una app web). También se puede subir una foto de la galería.
+4. **Análisis** (todo en el celular):
+   - Se toman **2 cuadros seguidos**. Se analiza el primero; si el resultado es claro (≥ 90 % y el detector está seguro) termina ahí, tan rápido como antes. Si no, analiza también el segundo **en espejo**, promedia, y si no están de acuerdo la foto se marca como dudosa. En las 225 fotos de prueba, 201 (89 %) se resolvieron con una sola imagen.
+   - Un **detector "¿es un ojo?"** (`public/model/es_ojo.json`) revisa que la foto sea de verdad un ojo. Sin él, el modelo de 3 clases siempre elige una clase, aunque le muestres una mano.
+   - La tarjeta gráfica se "calienta" mientras la persona lee el aviso, así la foto real se analiza rápido.
+5. **Resultado** (umbral 70 %): un **resumen** con el semáforo (toma el color más serio de los dos ojos) y una **tarjeta por ojo** con su foto, las barras de confianza y el **mapa de calor** ("dónde miró la IA"; un toque en la foto lo quita o lo pone).
    - 🟢 **Verde**: "normal" ≥ 70 %.
-   - 🟡 **Amarillo**: ninguna clase llega al 70 %; pide repetir o consultar.
+   - 🟡 **Amarillo**: la foto no es confiable. Debajo dice el motivo: no parece un ojo, el analizador cambió de opinión entre las vistas, o ninguna clase llega al 70 %.
    - 🔴 **Rojo**: "catarata" u "ojo rojo" ≥ 70 %; recomienda consulta.
-5. **Compartir** (solo en amarillo o rojo): Web Share API (WhatsApp, correo) con la foto recortada y un texto con fecha, clase y confianza. Si el navegador no lo permite, descarga la foto y copia el texto.
+6. **Compartir** (solo si algún ojo sale amarillo o rojo): una sola imagen con las fotos de los dos ojos y su resultado, más un texto con fecha, clase y confianza.
+
+**Un solo modo**: la pantalla de inicio sirve también como presentación para la feria: los 3 pasos, el **contador de personas revisadas hoy** (con sus colores) y un **código QR** para descargar la app (página de Releases; se cambia en `app/src/qr.js`). Después de 45 s sin tocar el resultado, la app vuelve sola al inicio y borra las fotos de la memoria.
+
+**Registro de ojos** (tocar el contador, o Acerca de → *Registro de ojos*): cada ojo analizado queda anotado **solo en ese celular**, sin nombres: fecha, qué ojo, color, clase y confianza. La **foto** se guarda únicamente si la persona marca, en el aviso, *"Acepto que se guarden las fotos de mis ojos"* (y su representante si es menor); ahí también puede decir qué sabe de sus ojos (sanos / catarata diagnosticada / ojo rojo / no sabe), que sirve de etiqueta. *Descargar registro (.zip)* entrega las fotos en carpetas por etiqueta (`normal/`, `catarata/`, `ojo_rojo/`, `sin_etiqueta/`) y un `registro.csv` con todas las filas. Ese zip va directo al pipeline (ver abajo).
 
 **Modo demo** (para la exposición): toca **5 veces el logo** en la pantalla de inicio. Después de aceptar el aviso aparece la galería de 9 fotos del dataset en lugar de la cámara. Toca 5 veces otra vez para desactivarlo.
 
-**Acerca de**: versión del modelo, métricas reales (desde `labels.json`), dataset y licencia, equipo y aval del especialista. Los nombres se editan en `app/src/textos.js` (busca `TODO`).
+**Kichwa**: `app/src/textos_kichwa.js` es un **borrador** hecho con ayuda de IA. Debe revisarlo una persona hablante antes de la feria (sobre todo los textos obligatorios). Lo que no está traducido se muestra en español.
+
+**Acerca de**: versión del modelo, métricas reales (desde `labels.json`), si el detector de ojos está activo, dataset y licencia, equipo y aval del especialista. Los nombres se editan en `app/src/textos.js` (busca `TODO`).
+
+### Medir y mejorar con el registro de ojos
+
+```bash
+cd ml
+# Solo medir el modelo actual con las fotos del zip (no entrena nada):
+python pipeline.py --solo propias --propias registro_ojosano_2026-12-01.zip
+# Reentrenar usando el 70 % de esas fotos (el otro 30 % queda para medir):
+python pipeline.py --dataset dataset-de-mendeley.zip --propias registro_ojosano.zip --entrenar-con-propias \
+                   --negativas carpeta_imagenette
+```
+
+`--negativas` entrena también el detector "¿es un ojo?" con fotos que no son ojos (por ejemplo [Imagenette](https://github.com/fastai/imagenette), 160 px). Después: `cd app && npm run html` para el HTML único, y `git push` para que se armen el APK y la IPA.
 
 ---
 
@@ -177,14 +206,17 @@ Matriz de confusión, curvas, errores y Grad-CAM en `ml/resultados/`.
 
 ## App de Android (APK)
 
-`android/` empaqueta el mismo `OjoSano.html` dentro de una app Android (un WebView) que
+`android/` empaqueta la app web (en archivos separados, igual que la de iPhone: abre más
+rápido que el HTML único porque el modelo se lee directo como archivo) dentro de una app Android (un WebView) que
 funciona sin internet, pide el permiso de cámara, habla con la voz del sistema y comparte
 la foto con el menú de Android (WhatsApp, correo…).
 
 Para instalarla: copia `OjoSano.apk` al celular, ábrelo y acepta "Instalar apps de fuentes
 desconocidas" si Android lo pide. Requiere Android 7.0 o superior.
 
-Para volver a construirla (Linux, sin Android Studio):
+La GitHub Action `android.yml` la arma sola en cada `push` a `main` (Releases → `apk-N`).
+
+Método antiguo, a mano (Linux, sin Android Studio; usa el HTML único):
 
 ```bash
 sudo apt install aapt apksigner zipalign dalvik-exchange

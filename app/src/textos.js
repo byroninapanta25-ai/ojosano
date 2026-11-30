@@ -9,7 +9,9 @@
 // Para revisar los textos automáticamente:  npm run revisar-textos
 // =====================================================================
 
-export const TEXTOS = {
+import { QU } from './textos_kichwa.js';
+
+export const ES = {
   app: {
     nombre: 'OjoSano',
     lema: 'Tamizaje ocular con inteligencia artificial',
@@ -25,6 +27,12 @@ export const TEXTOS = {
       'No se pudo cargar el analizador. Revisa tu conexión y vuelve a abrir la app.',
     botonEmpezar: 'Empezar',
     acercaDe: 'Acerca de OjoSano',
+    descarga: 'Descarga la app',
+    pasos: [
+      ['📷', 'Toma una foto de tu ojo', 'La app te guía con voz y la foto se toma sola.'],
+      ['🧠', 'La IA la analiza', 'Aquí mismo, en el celular, sin internet.'],
+      ['🚦', 'Mira el semáforo', 'Verde, amarillo o rojo, y te dice si conviene ir al especialista.'],
+    ],
     demoActivado: 'Modo demo activado',
     demoDesactivado: 'Modo demo desactivado',
   },
@@ -38,6 +46,33 @@ export const TEXTOS = {
       'El resultado es solo una orientación. Si tienes dolor, molestias o cambios en tu visión, acude a un especialista aunque la app no muestre signos.',
     casilla: 'Entiendo',
     botonContinuar: 'Continuar',
+    botonDosOjos: 'Revisar los dos ojos',
+    botonUnOjo: 'Solo un ojo',
+    // Permiso opcional para guardar las fotos (registro para mejorar el modelo).
+    ayudaTitulo: 'Ayuda a mejorar OjoSano (opcional)',
+    ayudaDetalle:
+      'Si aceptas, las fotos de tus ojos se guardan solo en este celular, sin tu nombre, para revisar y mejorar el modelo. Si eres menor de edad, pide permiso a tu representante.',
+    ayudaCasilla: 'Acepto que se guarden las fotos de mis ojos',
+    etiquetaTitulo: '¿Qué sabes de tus ojos?',
+    etiquetas: {
+      nose: 'No sé / prefiero no decir',
+      normal: 'Están sanos (sin problemas conocidos)',
+      catarata: 'Un médico me dijo que tengo catarata',
+      ojo_rojo: 'Tengo el ojo rojo en este momento',
+    },
+  },
+
+  ojos: {
+    derecho: 'Ojo derecho',
+    izquierdo: 'Ojo izquierdo',
+    demo: 'Foto de demo',
+    galeria: 'Foto de la galería',
+    paso: (ojo, n, total) => (total > 1 ? `${ojo} · ${n} de ${total}` : ojo),
+    // Pausa entre un ojo y el otro (también se lee en voz alta).
+    siguiente: (listo, siguiente) => `${listo} listo. Ahora el ${siguiente.toLowerCase()}.`,
+    saltar: 'Terminar con un solo ojo',
+    consejoDerecho: 'Mira la cámara con tu ojo derecho y tápate el izquierdo con la mano.',
+    consejoIzquierdo: 'Ahora mira la cámara con tu ojo izquierdo y tápate el derecho.',
   },
 
   captura: {
@@ -56,6 +91,9 @@ export const TEXTOS = {
     camaraTrasera: 'Cámara: trasera',
     vozSi: 'Voz: sí',
     vozNo: 'Voz: no',
+    linternaSi: 'Linterna: sí',
+    linternaNo: 'Linterna: no',
+    analizandoVarias: 'Analizando varias fotos…',
     sinCamara:
       'No pudimos abrir la cámara aquí. Toca "Subir foto de la galería": en el celular también te deja tomar la foto con la cámara.',
     analizando: 'Analizando…',
@@ -107,6 +145,23 @@ export const TEXTOS = {
       'No pudimos analizar bien la foto. Intenta de nuevo con mejor luz o consulta a un especialista.',
     rojo: 'Se observan signos que conviene revisar. Te recomendamos acudir a un oftalmólogo.',
 
+    // Motivos de "Foto no concluyente" (se muestran debajo del texto obligatorio).
+    motivos: {
+      noOjo: 'La foto no parece un ojo. Acerca el celular y pon el ojo dentro del círculo.',
+      dudoso: 'El analizador cambió de opinión entre las fotos. Repite la foto con buena luz y sin moverte.',
+      baja: 'El analizador no está seguro con esta foto. Repite la foto con buena luz.',
+    },
+    resumenTitulo: 'Resumen',
+    porOjo: 'Resultado por ojo',
+    verCalor: 'Ver dónde miró la IA',
+    ocultarCalor: 'Ver la foto sin colores',
+    explicaCalor:
+      'Las zonas rojas y amarillas son las que más pesaron en el análisis. Si están fuera del ojo, la foto no es confiable.',
+    tiempoVarias: (vistas, ms) =>
+      vistas === 1
+        ? `Se analizó 1 imagen aquí mismo, en tu celular, en ${ms} ms.`
+        : `Se analizaron ${vistas} imágenes aquí mismo, en tu celular, en ${ms} ms.`,
+    volviendo: (s) => `Volviendo al inicio en ${s} s`,
     etiquetaVerde: 'Sin signos visibles',
     etiquetaAmarillo: 'Foto no concluyente',
     etiquetaRojo: 'Conviene revisar',
@@ -132,6 +187,12 @@ export const TEXTOS = {
       `Fecha: ${fecha}\n` +
       `Resultado del tamizaje: ${clase} (confianza ${confianza} %)\n` +
       `Solicito una revisión por un especialista.`,
+    // Con uno o dos ojos: una línea por ojo.
+    mensajeOjos: ({ fecha, lineas }) =>
+      `OjoSano (proyecto escolar de tamizaje, no es un diagnóstico)\n` +
+      `Fecha: ${fecha}\n` +
+      lineas.map((l) => `${l.ojo}: ${l.etiqueta} (${l.clase}, confianza ${l.confianza} %)`).join('\n') +
+      `\nSolicito una revisión por un especialista.`,
     titulo: 'Foto de OjoSano para revisión',
     descargado:
       'Tu navegador no permite compartir directamente. Descargamos la foto: envíala por WhatsApp o correo junto con el texto copiado.',
@@ -162,7 +223,41 @@ export const TEXTOS = {
     aval: 'Aval del especialista: pendiente',
     codigo: 'Código bajo licencia MIT.',
     cerrar: 'Cerrar',
+    detector: 'Detector de "¿es un ojo?"',
+    detectorSi: 'activo',
+    detectorNo: 'no instalado',
+    traduccion: 'Traducción al kichwa: borrador, pendiente de revisión por una persona hablante.',
   },
+
+  registro: {
+    titulo: 'Registro de ojos',
+    descripcion:
+      'Cada ojo analizado en este celular queda anotado aquí (sin nombres). Las fotos solo se guardan si la persona dio permiso.',
+    hoy: 'Personas revisadas hoy',
+    ver: 'Ver registro',
+    total: 'Ojos analizados',
+    personas: 'Personas',
+    conFoto: 'Con foto (con permiso)',
+    verdes: 'Sin signos visibles',
+    amarillos: 'No concluyentes',
+    rojos: 'Conviene revisar',
+    vacio: 'Todavía no hay ojos en el registro.',
+    conFotoEtiqueta: 'con foto',
+    descargar: 'Descargar registro (.zip)',
+    borrar: 'Borrar todo el registro',
+    confirmarBorrar: 'Toca otra vez para borrar todo el registro.',
+    borrado: 'Registro borrado.',
+    guardadaFoto: 'Foto guardada en el registro. ¡Gracias por ayudar!',
+    compartirTitulo: 'Registro de OjoSano',
+    compartirTexto: 'Registro de ojos analizados con OjoSano (fotos solo con permiso).',
+  },
+
+  idioma: {
+    etiqueta: 'Idioma',
+    es: 'Español',
+    qu: 'Kichwa',
+  },
+
 
   prueba: {
     banner:
@@ -173,3 +268,43 @@ export const TEXTOS = {
     listo: 'OjoSano ya funciona sin internet en este celular.',
   },
 };
+
+// ---------------------------------------------------------------------
+// Idiomas: el español es la base. Otros idiomas (textos_kichwa.js) solo
+// traen lo que está traducido; lo que falta se muestra en español.
+// ---------------------------------------------------------------------
+
+const IDIOMAS = { es: ES, qu: QU };
+let idiomaActual = 'es';
+
+export function cambiarIdioma(codigo) {
+  idiomaActual = IDIOMAS[codigo] ? codigo : 'es';
+  document.documentElement.lang = idiomaActual === 'qu' ? 'qu' : 'es';
+}
+export function idioma() {
+  return idiomaActual;
+}
+
+function buscar(obj, ruta) {
+  return ruta.reduce((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
+// TEXTOS.seccion.clave devuelve el texto del idioma elegido (o el español).
+function proxy(ruta) {
+  return new Proxy(
+    {},
+    {
+      get(_, clave) {
+        if (typeof clave === 'symbol') return undefined;
+        const r = [...ruta, clave];
+        const base = buscar(ES, r);
+        const traducido = idiomaActual === 'es' ? undefined : buscar(IDIOMAS[idiomaActual], r);
+        const valor = traducido ?? base;
+        if (valor && typeof valor === 'object' && !Array.isArray(valor)) return proxy(r);
+        return valor;
+      },
+    }
+  );
+}
+
+export const TEXTOS = proxy([]);
