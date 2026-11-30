@@ -1,0 +1,50 @@
+# Arma OjoSano.apk con las herramientas oficiales de Android en cada cambio.
+# El APK queda en la pestaña Actions > (la ejecución) > Artifacts.
+# Para firmar siempre con la misma firma, crea estos secretos del repositorio:
+#   FIRMA_JKS_BASE64  = contenido de firma/ojosano.jks en base64
+#   CLAVE_FIRMA       = contenido de firma/clave.txt
+name: APK de Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: OjoSano.html
+        working-directory: app
+        run: npm ci && npm run html
+      - name: Firma
+        env:
+          FIRMA_JKS_BASE64: ${{ secrets.FIRMA_JKS_BASE64 }}
+          CLAVE_FIRMA: ${{ secrets.CLAVE_FIRMA }}
+        run: |
+          if [ -n "$FIRMA_JKS_BASE64" ]; then
+            mkdir -p android/firma
+            echo "$FIRMA_JKS_BASE64" | base64 -d > android/firma/ojosano.jks
+            printf '%s' "$CLAVE_FIRMA" > android/firma/clave.txt
+          fi
+      - name: Armar APK
+        working-directory: android
+        run: VERSION_CODE=$((100 + GITHUB_RUN_NUMBER)) ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OjoSano-apk
+          path: android/app/build/outputs/apk/release/*.apk
+      - name: Publicar en Releases (descarga directa)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/*.apk OjoSano.apk
+          gh release create "apk-${{ github.run_number }}" OjoSano.apk \
+            --title "OjoSano para Android (compilación ${{ github.run_number }})" \
+            --notes "Descarga OjoSano.apk en el celular y ábrelo para instalarlo. Proyecto escolar de tamizaje: no es un diagnóstico." \
+            --latest=false

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="OjoSano: tamizaje ocular con IA. Proyecto escolar. No es un diagnóstico." />
+    <meta name="theme-color" content="#0f6e6e" />
+    <link rel="icon" href="/icons/icono.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/icono-192.png" />
+    <title>OjoSano</title>
+  </head>
+  <body>
+    <!--
+      Los textos NO se escriben aquí: cada elemento con data-t="seccion.clave"
+      se llena desde src/textos.js. Así todos los textos se revisan en un solo archivo.
+      Hay 5 pantallas (inicio, aviso, captura, resultado, compartir dentro de resultado)
+      más "demo" y "acerca". Solo una se ve a la vez.
+    -->
+    <div id="banner-prueba" class="banner-prueba" hidden data-t="prueba.banner"></div>
+
+    <main id="app">
+      <!-- 1. INICIO -->
+      <section id="pantalla-inicio" class="pantalla activa" aria-labelledby="titulo-inicio">
+        <button id="logo" class="logo" type="button" aria-label="OjoSano">
+          <img src="/icons/icono.svg" alt="" width="112" height="112" />
+        </button>
+        <h1 id="titulo-inicio" data-t="app.nombre"></h1>
+        <p class="lema" data-t="app.lema"></p>
+        <p data-t="inicio.descripcion"></p>
+        <p class="nota" data-t="inicio.privacidad"></p>
+
+        <div id="estado-modelo" class="estado-modelo" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="estado-texto" data-t="inicio.cargando"></span>
+        </div>
+
+        <button id="btn-empezar" class="boton primario" type="button" disabled data-t="inicio.botonEmpezar"></button>
+        <button id="btn-acerca" class="boton enlace" type="button" data-t="inicio.acercaDe"></button>
+      </section>
+
+      <!-- 2. AVISO -->
+      <section id="pantalla-aviso" class="pantalla" aria-labelledby="titulo-aviso">
+        <h2 id="titulo-aviso" data-t="aviso.titulo"></h2>
+        <div class="tarjeta aviso">
+          <p class="obligatorio" data-t="aviso.textoObligatorio"></p>
+          <p data-t="aviso.detalle"></p>
+        </div>
+        <label class="casilla">
+          <input id="chk-entiendo" type="checkbox" />
+          <span data-t="aviso.casilla"></span>
+        </label>
+        <button id="btn-continuar" class="boton primario" type="button" disabled data-t="aviso.botonContinuar"></button>
+        <button class="boton enlace" type="button" data-ir="inicio" data-t="captura.volver"></button>
+      </section>
+
+      <!-- 3. CAPTURA -->
+      <section id="pantalla-captura" class="pantalla" aria-labelledby="titulo-captura">
+        <h2 id="titulo-captura" data-t="captura.titulo"></h2>
+        <div id="visor" class="visor" data-estado="espera">
+          <video id="video" playsinline muted autoplay></video>
+          <div class="circulo-guia" aria-hidden="true"></div>
+          <div id="cuenta" class="cuenta" aria-hidden="true" hidden></div>
+          <p id="mensaje-guia" class="mensaje-guia" role="status" aria-live="polite"></p>
+          <div id="analizando" class="analizando" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span data-t="captura.analizando"></span>
+          </div>
+        </div>
+        <ul id="chips" class="chips" aria-label="Estado de la foto">
+          <li data-check="luz" data-t="guia.chipLuz"></li>
+          <li data-check="centrado" data-t="guia.chipCentrado"></li>
+          <li data-check="distancia" data-t="guia.chipDistancia"></li>
+          <li data-check="abierto" data-t="guia.chipAbierto"></li>
+          <li data-check="enfocado" data-t="guia.chipEnfoque"></li>
+        </ul>
+        <div class="fila-controles">
+          <button id="btn-camara" class="boton chico" type="button"></button>
+          <button id="btn-voz" class="boton chico" type="button" aria-pressed="true"></button>
+        </div>
+        <p id="sin-camara" class="aviso-error" hidden data-t="captura.sinCamara"></p>
+        <details class="como" open>
+          <summary data-t="captura.comoTitulo"></summary>
+          <ol id="consejos" class="consejos"></ol>
+        </details>
+        <p id="ayuda-manual" class="nota" hidden data-t="guia.ayudaManual"></p>
+        <button id="btn-disparo" class="boton disparo" type="button" data-t="captura.botonDisparo"></button>
+        <label class="boton secundario">
+          <input id="input-galeria" type="file" accept="image/*" hidden />
+          <span data-t="captura.botonGaleria"></span>
+        </label>
+        <button class="boton enlace" type="button" data-ir="inicio" data-t="captura.volver"></button>
+      </section>
+
+      <!-- MODO DEMO (acceso oculto: tocar 5 veces el logo) -->
+      <section id="pantalla-demo" class="pantalla" aria-labelledby="titulo-demo">
+        <h2 id="titulo-demo" data-t="demo.titulo"></h2>
+        <p class="nota" data-t="demo.descripcion"></p>
+        <div id="galeria-demo" class="galeria-demo"></div>
+        <p id="demo-vacio" class="aviso-error" hidden data-t="demo.vacio"></p>
+        <button class="boton enlace" type="button" data-ir="inicio" data-t="captura.volver"></button>
+      </section>
+
+      <!-- 4. RESULTADO y 5. COMPARTIR -->
+      <section id="pantalla-resultado" class="pantalla" aria-labelledby="titulo-resultado">
+        <h2 id="titulo-resultado" data-t="resultado.titulo"></h2>
+
+        <div id="semaforo" class="semaforo" role="img">
+          <span class="luz rojo"></span>
+          <span class="luz amarillo"></span>
+          <span class="luz verde"></span>
+        </div>
+        <p id="etiqueta-resultado" class="etiqueta-resultado"></p>
+
+        <div class="fila-resultado">
+          <canvas id="foto-resultado" width="224" height="224" aria-label="Foto analizada"></canvas>
+          <p id="texto-resultado" class="texto-resultado"></p>
+        </div>
+
+        <h3 data-t="resultado.confianza"></h3>
+        <div id="barras" class="barras"></div>
+        <p id="tiempo" class="nota"></p>
+        <p id="paridad" class="paridad" hidden></p>
+
+        <p id="mensaje-compartir" class="mensaje" role="status" hidden></p>
+        <button id="btn-compartir" class="boton primario" type="button" data-t="resultado.botonCompartir"></button>
+        <button id="btn-repetir" class="boton secundario" type="button" data-t="resultado.botonRepetir"></button>
+        <button class="boton enlace" type="button" data-ir="inicio" data-t="resultado.botonInicio"></button>
+      </section>
+
+      <!-- ACERCA DE -->
+      <section id="pantalla-acerca" class="pantalla" aria-labelledby="titulo-acerca">
+        <h2 id="titulo-acerca" data-t="acerca.titulo"></h2>
+        <p data-t="acerca.proposito"></p>
+        <h3 data-t="acerca.modelo"></h3>
+        <dl id="metricas" class="metricas"></dl>
+        <p class="nota" data-t="acerca.dataset"></p>
+        <p class="nota" data-t="acerca.privacidad"></p>
+        <h3 data-t="acerca.equipoTitulo"></h3>
+        <ul id="equipo"></ul>
+        <p data-t="acerca.tutor"></p>
+        <p data-t="acerca.aval"></p>
+        <p class="nota" data-t="acerca.codigo"></p>
+        <button class="boton secundario" type="button" data-ir="inicio" data-t="acerca.cerrar"></button>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

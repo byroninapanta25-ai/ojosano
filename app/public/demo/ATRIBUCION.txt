@@ -1,0 +1,20 @@
+Fotos de demostración de OjoSano
+================================
+
+Origen: "Image Dataset on Eye Diseases Classification (Uveitis, Conjunctivitis,
+Cataract, Eyelid Drooping) with Symptoms and SMOTE Validation", Mendeley Data, v2.
+Autores: Amit Kumar Bitto y Imran Mahmud Ahmed (2024).
+DOI: 10.17632/n9zp473wfw.2
+Licencia: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+Se usan 9 imágenes del conjunto de PRUEBA (3 por clase), recortadas y
+redimensionadas. Las clases se renombraron: Normal -> normal,
+Cataract -> catarata, Conjunctivitis -> ojo_rojo.
+
+Cómo agregarlas (lo hace el cuaderno 03_evaluacion.ipynb):
+  1. Copiar las 9 fotos aquí, por ejemplo normal_1.jpg, catarata_1.jpg, ojo_rojo_1.jpg...
+  2. Listarlas en demo.json así:
+     [
+       { "archivo": "normal_1.jpg",   "clase": "normal",   "original": "nombre_original.jpg" },
+       { "archivo": "catarata_1.jpg", "clase": "catarata", "original": "nombre_original.jpg" }
+     ]

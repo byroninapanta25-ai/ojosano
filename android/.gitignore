@@ -1,0 +1,8 @@
+build/
+firma/
+android-34.jar
+OjoSano.apk
+*.idsig
+.gradle/
+app/build/
+local.properties

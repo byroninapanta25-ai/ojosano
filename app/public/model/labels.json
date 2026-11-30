@@ -1,0 +1,16 @@
+{
+  "clases": [
+    "normal",
+    "catarata",
+    "ojo_rojo"
+  ],
+  "version": "ojosano_v1",
+  "preprocesado": "0_255",
+  "metricas": {
+    "exactitud": 0.9733,
+    "sensibilidad_catarata": 0.9474,
+    "sensibilidad_ojo_rojo": 0.9615,
+    "especificidad_propias": null
+  },
+  "prueba": false
+}

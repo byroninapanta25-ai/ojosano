@@ -1,0 +1,9 @@
+// Proyecto Gradle oficial (Android Studio o línea de comandos).
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'OjoSano'
+include ':app'

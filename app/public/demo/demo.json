@@ -1,0 +1,65 @@
+[
+  {
+    "archivo": "normal_1.jpg",
+    "clase": "normal",
+    "original": "383.jpg",
+    "clase_python": "normal",
+    "confianza_python": 1.0
+  },
+  {
+    "archivo": "normal_2.jpg",
+    "clase": "normal",
+    "original": "301.jpg",
+    "clase_python": "normal",
+    "confianza_python": 0.9998
+  },
+  {
+    "archivo": "normal_3.jpg",
+    "clase": "normal",
+    "original": "578.jpg",
+    "clase_python": "normal",
+    "confianza_python": 0.9998
+  },
+  {
+    "archivo": "catarata_1.jpg",
+    "clase": "catarata",
+    "original": "211.jpg",
+    "clase_python": "catarata",
+    "confianza_python": 1.0
+  },
+  {
+    "archivo": "catarata_2.jpg",
+    "clase": "catarata",
+    "original": "102.jpg",
+    "clase_python": "catarata",
+    "confianza_python": 1.0
+  },
+  {
+    "archivo": "catarata_3.jpg",
+    "clase": "catarata",
+    "original": "161.jpg",
+    "clase_python": "catarata",
+    "confianza_python": 1.0
+  },
+  {
+    "archivo": "ojo_rojo_1.jpg",
+    "clase": "ojo_rojo",
+    "original": "317.jpg",
+    "clase_python": "ojo_rojo",
+    "confianza_python": 1.0
+  },
+  {
+    "archivo": "ojo_rojo_2.jpg",
+    "clase": "ojo_rojo",
+    "original": "532.jpg",
+    "clase_python": "ojo_rojo",
+    "confianza_python": 1.0
+  },
+  {
+    "archivo": "ojo_rojo_3.jpg",
+    "clase": "ojo_rojo",
+    "original": "143.jpg",
+    "clase_python": "ojo_rojo",
+    "confianza_python": 0.9999
+  }
+]

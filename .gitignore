@@ -1,0 +1,17 @@
+# Datos y modelos pesados: NUNCA se suben (privacidad y tamaño)
+ml/data/
+ml/models/*.keras
+ml/models/*.h5
+ml/export_tfjs/
+*.zip
+
+# App
+node_modules/
+app/dist/
+
+# Sistema
+.DS_Store
+.ipynb_checkpoints/
+__pycache__/
+.venv/
+!OjoSano.html

@@ -1,0 +1,60 @@
+plugins { id 'com.android.application' }
+
+// Copia OjoSano.html (generado con: cd app && npm run html) como assets/www/index.html
+def htmlUnico = file('../../OjoSano.html')
+def carpetaAssets = layout.buildDirectory.dir('assets-ojosano')
+tasks.register('copiarHtml', Copy) {
+    from(htmlUnico) { rename { 'index.html' } }
+    into(carpetaAssets.map { it.dir('www') })
+}
+preBuild.dependsOn 'copiarHtml'
+
+def archivoFirma = file('../firma/ojosano.jks')
+def archivoClave = file('../firma/clave.txt')
+
+android {
+    namespace 'ec.ojosano.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ec.ojosano.app'
+        minSdk 21
+        targetSdk 34
+        versionCode((System.getenv('VERSION_CODE') ?: '4') as int)
+        versionName(System.getenv('VERSION_NAME') ?: '1.1')
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile '../AndroidManifest.xml'
+            java.srcDirs = ['../src']
+            res.srcDirs = ['../res']
+            assets.srcDirs = [carpetaAssets.get().asFile]
+        }
+    }
+
+    signingConfigs {
+        ojosano {
+            if (archivoFirma.exists()) {
+                storeFile archivoFirma
+                storePassword(System.getenv('CLAVE_FIRMA') ?: archivoClave.text.trim())
+                keyAlias 'ojosano'
+                keyPassword(System.getenv('CLAVE_FIRMA') ?: archivoClave.text.trim())
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig archivoFirma.exists() ? signingConfigs.ojosano : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint { abortOnError false; checkReleaseBuilds false }
+}

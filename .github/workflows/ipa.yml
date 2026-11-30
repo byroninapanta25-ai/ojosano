@@ -1,0 +1,66 @@
+# Arma OjoSano.ipa (sin firmar) en cada cambio. Se instala con Sideloadly usando tu Apple ID.
+# Descarga: pestaña Releases del repositorio (o Actions > ejecución > Artifacts).
+name: App de iPhone (IPA)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      - name: Crear OjoSano.html (app + modelo en un solo archivo)
+        working-directory: app
+        run: npm ci && npm run html
+
+      - name: Copiar la app web al proyecto de iPhone
+        run: mkdir -p ios/www && cp OjoSano.html ios/www/index.html
+
+      - name: Instalar XcodeGen y crear el proyecto de Xcode
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          sed -i '' "s/CFBundleVersion: \"1\"/CFBundleVersion: \"${{ github.run_number }}\"/" project.yml
+          xcodegen generate
+
+      - name: Compilar (sin firmar)
+        working-directory: ios
+        run: |
+          xcodebuild -project OjoSano.xcodeproj -target OjoSano \
+            -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empaquetar OjoSano.ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/OjoSano.app Payload/
+          zip -qry ../OjoSano.ipa Payload
+          ls -lh ../OjoSano.ipa
+          /usr/libexec/PlistBuddy -c Print Payload/OjoSano.app/Info.plist | head -30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OjoSano-ipa
+          path: OjoSano.ipa
+          retention-days: 30
+
+      - name: Publicar en Releases (descarga directa)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ipa-${{ github.run_number }}" OjoSano.ipa \
+            --title "OjoSano para iPhone (compilación ${{ github.run_number }})" \
+            --notes "Descarga OjoSano.ipa e instálalo con Sideloadly usando tu Apple ID. Proyecto escolar de tamizaje: no es un diagnóstico." \
+            --latest

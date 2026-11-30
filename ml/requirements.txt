@@ -1,0 +1,10 @@
+# Para correr los cuadernos fuera de Colab (en Colab ya viene casi todo).
+tensorflow>=2.16
+tf_keras        # misma versión que tensorflow
+# (no hace falta tensorflowjs: el cuaderno 03 exporta el modelo por su cuenta)
+scikit-learn
+imagehash
+matplotlib
+pandas
+pillow
+tqdm
