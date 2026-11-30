@@ -1,12 +1,13 @@
 // =====================================================================
 // main.js — Navegación entre pantallas y el flujo de la app.
 //
-// Flujo:  inicio (o presentación del modo feria) → aviso
+// Flujo:  inicio (presentación con contador y QR) → aviso
 //         → captura del ojo derecho → captura del ojo izquierdo → resultado
 //         (o "Solo un ojo"; en modo demo se elige una foto de la galería)
 //
 // Privacidad: las fotos viven solo en memoria y se borran al volver al
-// inicio. Solo el modo voluntarios guarda fotos, con permiso, en el celular.
+// inicio. Cada ojo queda anotado en el registro del celular (sin nombres) y
+// su FOTO solo se guarda si la persona marcó el permiso en el aviso.
 // =====================================================================
 
 import './estilos.css';
@@ -28,15 +29,16 @@ import { calcularSemaforo, colorResumen } from './resultado.js';
 import { analizarCuadro, reiniciarGuia } from './guia.js';
 import { compartirResultado, compartirArchivo } from './compartir.js';
 import { dibujarFoto } from './calor.js';
-import { leerContador, sumarPersona, reiniciarContador, dibujarQR } from './feria.js';
-import { guardarFoto, contarFotos, borrarFotos, crearZipFotos } from './voluntarios.js';
+import { dibujarQR } from './qr.js';
+import { guardarOjo, leerRegistro, borrarRegistro, resumenDeHoy, crearZipRegistro } from './registro.js';
 
 // ---------- Estado de la app ----------
 const estado = {
   modeloListo: false,
   modoDemo: false,
-  modoFeria: false,
-  modoVoluntarios: false,
+  guardarFotos: false, // permiso de esta persona para guardar sus fotos
+  etiqueta: '', // lo que la persona sabe de sus ojos ('' = no sabe)
+  persona: 0, // número de la ronda actual (para agrupar los dos ojos en el registro)
   ojos: ['derecho', 'izquierdo'], // qué ojos se revisan en esta ronda
   indiceOjo: 0, // cuál se está fotografiando
   resultados: [], // [{ ojo, fotos, analisis, semaforo }]
@@ -86,12 +88,7 @@ function aplicarTextos() {
     li.textContent = c;
     return li;
   });
-  llenarLista('voluntarios-reglas', TEXTOS.voluntarios.reglas, (c) => {
-    const li = document.createElement('li');
-    li.textContent = c;
-    return li;
-  });
-  llenarLista('feria-pasos', TEXTOS.feria.pasos, ([icono, titulo, detalle]) => {
+  llenarLista('pasos', TEXTOS.inicio.pasos, ([icono, titulo, detalle]) => {
     const li = document.createElement('li');
     li.innerHTML = '<span class="paso-icono" aria-hidden="true"></span><div><b></b><span></span></div>';
     li.querySelector('.paso-icono').textContent = icono;
@@ -105,7 +102,6 @@ function aplicarTextos() {
   $('nota-traduccion').hidden = idioma() !== 'qu';
   $('estado-texto').textContent = estado.modeloListo ? TEXTOS.inicio.listo : TEXTOS.inicio.cargando;
   actualizarBotonesGuia();
-  actualizarBanner();
 }
 
 document.querySelectorAll('[data-idioma]').forEach((b) => {
@@ -129,9 +125,6 @@ function mostrarToast(texto) {
 // ---------- Navegación ----------
 let pantallaActual = 'inicio';
 function irA(nombre) {
-  // En modo feria, "inicio" es la pantalla de presentación.
-  if (nombre === 'inicio' && estado.modoFeria) nombre = 'feria';
-  if (nombre === 'inicio' && estado.modoVoluntarios) nombre = 'voluntarios';
   pantallaActual = nombre;
   document.querySelectorAll('.pantalla').forEach((p) => p.classList.remove('activa'));
   $(`pantalla-${nombre}`).classList.add('activa');
@@ -144,37 +137,26 @@ function irA(nombre) {
     apagarCamara(video);
   }
 
-  if (['inicio', 'feria', 'voluntarios'].includes(nombre)) {
-    // Se descartan las fotos y el aviso se debe aceptar de nuevo en cada uso.
+  if (nombre === 'inicio') {
+    // Se descartan las fotos y el aviso (y el permiso) se piden de nuevo en cada uso.
     estado.resultados = [];
     $('chk-entiendo').checked = false;
     $('btn-dos-ojos').disabled = true;
     $('btn-un-ojo').disabled = true;
+    $('chk-guardar-foto').checked = false;
+    $('etiquetas-ayuda').disabled = true;
+    document.querySelector('input[name="etiqueta"][value=""]').checked = true;
+    $('bloque-ayuda').open = false;
+    mostrarInicio();
   }
   if (nombre === 'captura') iniciarCaptura();
   if (nombre === 'demo') mostrarGaleriaDemo();
   if (nombre === 'acerca') mostrarAcerca();
-  if (nombre === 'feria') mostrarFeria();
-  if (nombre === 'voluntarios') mostrarVoluntarios();
+  if (nombre === 'registro') mostrarRegistro();
 }
 
 document.querySelectorAll('[data-ir]').forEach((boton) => {
   boton.addEventListener('click', () => irA(boton.dataset.ir));
-});
-
-// Banner arriba cuando hay un modo especial activo.
-function actualizarBanner() {
-  const modo = estado.modoVoluntarios ? 'voluntarios' : null;
-  $('banner-modo').hidden = !modo;
-  if (modo) {
-    $('banner-modo-texto').textContent = TEXTOS.voluntarios.activo;
-    $('btn-salir-modo').textContent = TEXTOS.voluntarios.salir;
-  }
-}
-$('btn-salir-modo').addEventListener('click', () => {
-  estado.modoVoluntarios = false;
-  actualizarBanner();
-  irA('inicio');
 });
 
 // ---------- 1. Inicio: cargar el modelo en segundo plano ----------
@@ -185,7 +167,6 @@ async function prepararModelo() {
     $('estado-modelo').classList.add('listo');
     $('estado-texto').textContent = TEXTOS.inicio.listo;
     $('btn-empezar').disabled = false;
-    $('btn-feria-empezar').disabled = false;
     if (info.prueba) $('banner-prueba').hidden = false;
     // El "calentamiento" (preparar la tarjeta gráfica) sigue mientras la persona lee el aviso.
     calentarModelo();
@@ -221,11 +202,19 @@ $('chk-entiendo').addEventListener('change', (e) => {
 function empezarRonda(ojos) {
   if (!$('chk-entiendo').checked) return;
   reintentoHecho = false;
+  estado.guardarFotos = $('chk-guardar-foto').checked;
+  estado.etiqueta = estado.guardarFotos
+    ? document.querySelector('input[name="etiqueta"]:checked')?.value ?? ''
+    : '';
+  estado.persona = Date.now();
   estado.ojos = ojos;
   estado.indiceOjo = 0;
   estado.resultados = [];
   irA(estado.modoDemo ? 'demo' : 'captura');
 }
+$('chk-guardar-foto').addEventListener('change', (e) => {
+  $('etiquetas-ayuda').disabled = !e.target.checked;
+});
 $('btn-dos-ojos').addEventListener('click', () => empezarRonda(['derecho', 'izquierdo']));
 $('btn-un-ojo').addEventListener('click', () => empezarRonda(['derecho']));
 
@@ -403,8 +392,8 @@ async function tomarFoto(automatica) {
   pitido();
   if (automatica) hablar(TEXTOS.guia.tomada, true);
   $('analizando').hidden = false;
-  // Para el modo voluntarios se guarda además una foto más grande.
-  const grande = estado.modoVoluntarios ? capturarGrandeDesdeVideo(video) : null;
+  // Con permiso, se guarda además una foto más grande en el registro.
+  const grande = estado.guardarFotos ? capturarGrandeDesdeVideo(video) : null;
   // Dos cuadros seguidos (el segundo se analiza en espejo): resultado estable y rápido.
   const fotos = await capturarVariasDesdeVideo(video, 2, 120);
   if (guia.linterna) ponerLinterna(false);
@@ -452,7 +441,7 @@ $('input-galeria').addEventListener('change', async (e) => {
   const foto = await capturarDesdeArchivo(archivo);
   apagarCamara(video);
   // Sin video: la foto y una versión un poco más cerca (en espejo).
-  await procesarOjo([foto, acercar(foto)], { grande: estado.modoVoluntarios ? foto : null });
+  await procesarOjo([foto, acercar(foto)], { grande: estado.guardarFotos ? foto : null });
 });
 
 // ---------- Analizar un ojo y pasar al siguiente ----------
@@ -479,7 +468,7 @@ async function procesarOjo(fotos, { grande = null, fotoDemo = null } = {}) {
     }
     reintentoHecho = false;
 
-    if (estado.modoVoluntarios) await guardarVoluntario(grande ?? fotos[0], ojo, semaforo);
+    await anotarOjo(ojo, semaforo, fotoDemo ? null : grande ?? fotos[0], Boolean(fotoDemo));
 
     const quedan = !fotoDemo && estado.indiceOjo < estado.ojos.length - 1;
     if (quedan) {
@@ -487,9 +476,6 @@ async function procesarOjo(fotos, { grande = null, fotoDemo = null } = {}) {
       estado.indiceOjo++;
       if (pantallaActual === 'captura') iniciarCaptura();
       return;
-    }
-    if (!estado.modoDemo && !estado.modoVoluntarios && estado.modoFeria) {
-      sumarPersona(colorResumen(estado.resultados.map((r) => r.semaforo)));
     }
     irA('resultado');
     mostrarResultado();
@@ -588,7 +574,7 @@ function mostrarResultado() {
   );
   $('mensaje-compartir').hidden = true;
 
-  if (estado.modoFeria) programarRegreso();
+  programarRegreso();
 }
 
 function crearTarjetaOjo(r) {
@@ -690,9 +676,9 @@ $('btn-compartir').addEventListener('click', async () => {
   }
 });
 
-// ---------- Modo feria ----------
-// En la feria, después de un rato sin tocar la pantalla de resultado,
-// la app vuelve sola a la presentación (y borra las fotos).
+// ---------- Regreso automático ----------
+// Después de un rato sin tocar la pantalla de resultado, la app vuelve sola
+// al inicio y borra las fotos de la memoria (útil en la feria).
 const MS_REGRESO = 45000;
 const regreso = { temporizador: null, fin: 0 };
 function programarRegreso() {
@@ -712,112 +698,120 @@ function detenerRegreso() {
 }
 // Cualquier toque en el resultado reinicia la espera.
 $('pantalla-resultado').addEventListener('pointerdown', () => {
-  if (estado.modoFeria && regreso.temporizador) programarRegreso();
+  if (regreso.temporizador) programarRegreso();
 });
 
+// ---------- Inicio: contador de hoy y QR ----------
 let qrDibujado = false;
-function mostrarFeria() {
-  const c = leerContador();
-  $('feria-personas').textContent = c.personas;
-  $('feria-verde').textContent = c.verde;
-  $('feria-amarillo').textContent = c.amarillo;
-  $('feria-rojo').textContent = c.rojo;
+async function mostrarInicio() {
+  const r = resumenDeHoy(await leerRegistro());
+  $('hoy-personas').textContent = r.personas;
+  $('hoy-verde').textContent = r.verde;
+  $('hoy-amarillo').textContent = r.amarillo;
+  $('hoy-rojo').textContent = r.rojo;
   if (!qrDibujado) {
-    dibujarQR($('qr'))
-      .then(() => (qrDibujado = true))
-      .catch(() => ($('qr').hidden = true));
+    qrDibujado = true;
+    dibujarQR($('qr')).catch(() => ($('qr').closest('.qr-caja').hidden = true));
   }
 }
-function activarFeria(activo) {
-  estado.modoFeria = activo;
-  guardarPreferencia('feria', activo);
-  document.body.classList.toggle('feria', activo);
-  mostrarToast(activo ? TEXTOS.feria.activado : TEXTOS.feria.desactivado);
-  irA('inicio');
-}
-$('btn-ir-feria').addEventListener('click', () => activarFeria(true));
-$('btn-feria-salir').addEventListener('click', () => activarFeria(false));
-$('btn-feria-empezar').addEventListener('click', () => irA('aviso'));
-$('btn-feria-reiniciar').addEventListener('click', () => {
-  reiniciarContador();
-  mostrarFeria();
-  mostrarToast(TEXTOS.feria.reiniciado);
-});
+$('btn-ir-registro').addEventListener('click', () => irA('registro'));
+$('btn-acerca-registro').addEventListener('click', () => irA('registro'));
 
-// ---------- Modo voluntarios ----------
-async function mostrarVoluntarios() {
-  $('chk-consentimiento').checked = false;
-  $('btn-vol-tomar').disabled = true;
-  $('mensaje-vol').hidden = true;
-  borrarPendiente = false;
-  $('voluntarios-cuenta').textContent = TEXTOS.voluntarios.guardadas(await contarFotos());
-}
-function etiquetaVoluntario() {
-  return document.querySelector('input[name="etiqueta-vol"]:checked')?.value ?? 'normal';
-}
-async function guardarVoluntario(foto, ojo, semaforo) {
+// ---------- Registro de ojos ----------
+async function anotarOjo(ojo, semaforo, foto, demo) {
   try {
-    const n = await guardarFoto(foto, {
-      etiqueta: etiquetaVoluntario(),
-      ojo,
-      prediccion: semaforo.clase,
-      confianza: semaforo.confianza,
-      color: semaforo.color,
-    });
-    mostrarToast(TEXTOS.voluntarios.guardada(n));
+    const conFoto = Boolean(foto) && estado.guardarFotos && !demo;
+    await guardarOjo(
+      {
+        persona: estado.persona,
+        ojo,
+        color: semaforo.color,
+        clase: semaforo.clase,
+        confianza: semaforo.confianza,
+        motivo: semaforo.motivo,
+        etiqueta: estado.etiqueta,
+        demo,
+      },
+      conFoto ? foto : null
+    );
+    if (conFoto) mostrarToast(TEXTOS.registro.guardadaFoto);
   } catch (error) {
-    console.error('No se pudo guardar la foto de voluntario', error);
+    console.error('No se pudo anotar el ojo en el registro', error);
   }
 }
-$('btn-ir-voluntarios').addEventListener('click', () => {
-  estado.modoVoluntarios = true;
-  actualizarBanner();
-  irA('voluntarios');
-});
-$('btn-vol-salir').addEventListener('click', () => {
-  estado.modoVoluntarios = false;
-  actualizarBanner();
-  irA('inicio');
-});
-$('chk-consentimiento').addEventListener('change', (e) => {
-  $('btn-vol-tomar').disabled = !e.target.checked;
-});
-$('btn-vol-tomar').addEventListener('click', () => {
-  if (!$('chk-consentimiento').checked) return;
-  // Los voluntarios también ven el aviso obligatorio antes de la foto.
-  irA('aviso');
-});
-$('btn-vol-descargar').addEventListener('click', async () => {
-  const { blob, cantidad } = await crearZipFotos();
-  if (!cantidad) {
-    $('mensaje-vol').textContent = TEXTOS.voluntarios.sinFotos;
-    $('mensaje-vol').hidden = false;
-    return;
-  }
+
+async function mostrarRegistro() {
+  $('mensaje-reg').hidden = true;
+  borrarPendiente = false;
+  const filas = (await leerRegistro()).filter((f) => !f.demo);
+  const cuenta = (color) => filas.filter((f) => f.color === color).length;
+  const totales = [
+    [TEXTOS.registro.total, filas.length],
+    [TEXTOS.registro.personas, new Set(filas.map((f) => f.persona)).size],
+    [TEXTOS.registro.conFoto, filas.filter((f) => f.bytes).length],
+    [TEXTOS.registro.verdes, cuenta('verde')],
+    [TEXTOS.registro.amarillos, cuenta('amarillo')],
+    [TEXTOS.registro.rojos, cuenta('rojo')],
+  ];
+  const dl = $('registro-totales');
+  dl.innerHTML = '';
+  totales.forEach(([nombre, valor]) => {
+    const div = document.createElement('div');
+    div.innerHTML = '<dd></dd><dt></dt>';
+    div.querySelector('dd').textContent = valor;
+    div.querySelector('dt').textContent = nombre;
+    dl.appendChild(div);
+  });
+  $('registro-vacio').hidden = filas.length > 0;
+  $('btn-reg-descargar').disabled = filas.length === 0;
+  const etiquetas = ETIQUETAS();
+  llenarLista('registro-lista', filas.slice(0, 60), (f) => {
+    const li = document.createElement('li');
+    li.dataset.color = f.color;
+    li.innerHTML = '<span class="reg-foto"></span><span class="reg-texto"><b></b><span></span></span><span class="reg-etiqueta"></span>';
+    if (f.bytes) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = URL.createObjectURL(new Blob([f.bytes], { type: 'image/jpeg' }));
+      li.querySelector('.reg-foto').appendChild(img);
+    }
+    li.querySelector('b').textContent = nombreOjo(f.ojo);
+    li.querySelector('.reg-texto span').textContent = new Date(f.fecha).toLocaleString('es-EC', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+    li.querySelector('.reg-etiqueta').textContent = etiquetas[f.color];
+    return li;
+  });
+}
+
+$('btn-reg-descargar').addEventListener('click', async () => {
+  const { blob, filas } = await crearZipRegistro();
+  if (!filas) return;
   const sello = new Date().toISOString().slice(0, 10);
   const mensaje = await compartirArchivo(
     blob,
-    `fotos_ojosano_${sello}.zip`,
-    TEXTOS.voluntarios.compartirTexto,
-    TEXTOS.voluntarios.compartirTitulo
+    `registro_ojosano_${sello}.zip`,
+    TEXTOS.registro.compartirTexto,
+    TEXTOS.registro.compartirTitulo
   );
   if (mensaje) {
-    $('mensaje-vol').textContent = mensaje;
-    $('mensaje-vol').hidden = false;
+    $('mensaje-reg').textContent = mensaje;
+    $('mensaje-reg').hidden = false;
   }
 });
 let borrarPendiente = false;
-$('btn-vol-borrar').addEventListener('click', async () => {
+$('btn-reg-borrar').addEventListener('click', async () => {
   if (!borrarPendiente) {
     borrarPendiente = true;
-    mostrarToast(TEXTOS.voluntarios.confirmarBorrar);
+    mostrarToast(TEXTOS.registro.confirmarBorrar);
     setTimeout(() => (borrarPendiente = false), 4000);
     return;
   }
   borrarPendiente = false;
-  await borrarFotos();
-  mostrarToast(TEXTOS.voluntarios.borradas);
-  mostrarVoluntarios();
+  await borrarRegistro();
+  mostrarToast(TEXTOS.registro.borrado);
+  mostrarRegistro();
 });
 
 // ---------- Acerca de ----------
@@ -851,11 +845,8 @@ function mostrarAcerca() {
 
 // ---------- Arranque ----------
 cambiarIdioma(leerPreferencia('idioma', 'es'));
-estado.modoFeria = leerPreferencia('feria', false) === true;
-document.body.classList.toggle('feria', estado.modoFeria);
 aplicarTextos();
-$('btn-feria-empezar').disabled = true;
-if (estado.modoFeria) irA('feria');
+mostrarInicio();
 prepararModelo();
 
 // Service worker: deja la app lista para usarse sin internet.

@@ -14,7 +14,7 @@ Pasos:
 Pasos extra (opcionales):
   4. Detector "¿es un ojo?":  --negativas carpeta_con_fotos_que_no_son_ojos  (por ejemplo Imagenette)
      Entrena una regresión logística sobre las huellas del modelo y crea public/model/es_ojo.json.
-  5. Fotos de voluntarios (modo voluntarios de la app):  --propias fotos_ojosano.zip
+  5. Fotos propias (registro de ojos de la app, solo las que tienen permiso):  --propias registro_ojosano.zip
      Las mide con el modelo y, con --entrenar-con-propias, usa el 70 % para entrenar.
 
 La revisión manual de fotos (retinas, dibujos, marcas de agua) NO se automatiza: usa el
@@ -158,7 +158,7 @@ def preparar_datos(raw: Path):
 
 # ---------------------------------------------------------------- 1b. FOTOS DE VOLUNTARIOS
 def importar_propias(origen: Path, para_entrenar=False):
-    """Copia las fotos del .zip del modo voluntarios a data/propias/<clase>/.
+    """Copia las fotos del .zip del registro de ojos a data/propias/<clase>/.
     Con para_entrenar=True, el 70 % de cada clase va a split/train y el 30 % queda
     en data/propias/ para medir (así nunca se mide con fotos usadas al entrenar)."""
     from sklearn.model_selection import train_test_split
@@ -585,7 +585,7 @@ if __name__ == '__main__':
     ap.add_argument('--dataset', help='.zip de Mendeley o carpeta descomprimida')
     ap.add_argument('--solo', choices=['datos', 'entrenar', 'exportar', 'es_ojo', 'propias'], help='hacer solo un paso')
     ap.add_argument('--negativas', help='carpeta con fotos que NO son ojos (para el detector es_ojo)')
-    ap.add_argument('--propias', help='.zip (o carpeta) del modo voluntarios de la app')
+    ap.add_argument('--propias', help='.zip (o carpeta) del registro de ojos de la app')
     ap.add_argument('--entrenar-con-propias', action='store_true', help='usar el 70 %% de las fotos propias para entrenar')
     ap.add_argument('--epocas1', type=int, default=15)
     ap.add_argument('--epocas2', type=int, default=10)

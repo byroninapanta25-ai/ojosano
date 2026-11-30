@@ -44,7 +44,7 @@ public class Archivos extends ContentProvider {
         return tipo(uri.getLastPathSegment());
     }
 
-    /** Tipo de archivo según la extensión (fotos .jpg o el .zip del modo voluntarios). */
+    /** Tipo de archivo según la extensión (fotos .jpg o el .zip del registro de ojos). */
     static String tipo(String nombre) {
         if (nombre != null && nombre.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
             return "application/zip";

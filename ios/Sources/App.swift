@@ -172,7 +172,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             if let foto = UIImage(data: datos) {
                 elementos = [foto, texto]
             } else {
-                // Otros archivos (el .zip del modo voluntarios): se comparten como archivo.
+                // Otros archivos (el .zip del registro de ojos): se comparten como archivo.
                 let nombre = ((m["n"] as? String) ?? "ojosano.zip")
                     .components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-")).inverted)
                     .joined(separator: "_")

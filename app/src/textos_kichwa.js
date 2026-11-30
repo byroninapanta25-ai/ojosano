@@ -23,6 +23,12 @@ export const QU = {
     errorModelo: 'Rikukta mana churay ushashkachu. Internetta rikupay, appta kutin paskapay.',
     botonEmpezar: 'Kallariy',
     acercaDe: 'OjoSanomanta',
+    descarga: 'Appta uriyachiy',
+    pasos: [
+      ['📷', 'Ñawimanta fotota hapiy', 'App rimaywan yanapan, fotoka kikinllatak hapirin.'],
+      ['🧠', 'IA rikun', 'Kaypillatak, celularpi, internet illak.'],
+      ['🚦', 'Semaforota rikuy', 'Waylla, karwa, puka: ñawi hampikman rinachu kan willan.'],
+    ],
   },
 
   aviso: {
@@ -36,6 +42,9 @@ export const QU = {
     botonContinuar: 'Katiy',
     botonDosOjos: 'Ishkay ñawita rikuna',
     botonUnOjo: 'Shuk ñawillata',
+    ayudaTitulo: 'OjoSanota allichinkapak yanapay (munashpa)',
+    ayudaCasilla: 'Ñawikunapak fotokuna wakaychirichun nini',
+    etiquetaTitulo: '¿Ñawikunamanta imata yachanki?',
   },
 
   ojos: {
@@ -123,20 +132,10 @@ export const QU = {
     etiqueta: 'Shimi',
   },
 
-  feria: {
-    lema: 'Ñawikunata yachaywan rikuchiy',
-    pasos: [
-      ['📷', 'Ñawimanta fotota hapiy', 'App rimaywan yanapan, fotoka kikinllatak hapirin.'],
-      ['🧠', 'IA rikun', 'Kikin celularpi, internet illak, shuk segundo ukupi.'],
-      ['🚦', 'Semaforota rikuy', 'Waylla, karwa, puka: ñawi hampikman rinachu kan willan.'],
-    ],
-    contador: 'Kunan punchapi rikushka runakuna',
-    verdes: 'mana unkuy',
-    amarillos: 'kutin hapina',
-    rojos: 'rikuchina',
-    descarga: 'Appta uriyachiy',
-    descargaNota: 'Celularpak camarawan rikuy',
-    botonEmpezar: 'Kallariy',
-    aviso: 'Yachakukkunapak tamizaje. Mana unkuyta riksichinchu.',
+  registro: {
+    titulo: 'Ñawikunapak killkay',
+    hoy: 'Kunan punchapi rikushka runakuna',
+    ver: 'Killkayta rikuy',
   },
+
 };

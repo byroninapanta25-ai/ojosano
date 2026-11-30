@@ -75,7 +75,7 @@ export function acercar(canvas, proporcion = 0.85) {
   return recortarCentro(canvas, canvas.width, canvas.height, proporcion);
 }
 
-/** Foto más grande (448 × 448) del mismo recorte, para guardar en el modo voluntarios. */
+/** Foto más grande (448 × 448) del mismo recorte, para guardar en el registro (solo con permiso). */
 export function capturarGrandeDesdeVideo(video) {
   return recortarCentro(video, video.videoWidth, video.videoHeight, PROPORCION_CIRCULO, 448);
 }

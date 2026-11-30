@@ -16,13 +16,8 @@
       los textos se revisan en un solo lugar. Solo se ve una pantalla a la vez.
     -->
     <div id="banner-prueba" class="banner-prueba" hidden data-t="prueba.banner"></div>
-    <div id="banner-modo" class="banner-modo" hidden>
-      <span id="banner-modo-texto"></span>
-      <button id="btn-salir-modo" class="banner-salir" type="button"></button>
-    </div>
-
     <main id="app">
-      <!-- 1. INICIO -->
+      <!-- 1. INICIO (también es la pantalla de presentación en la feria) -->
       <section id="pantalla-inicio" class="pantalla activa" aria-labelledby="titulo-inicio">
         <div class="selector-idioma" role="group" data-t-aria="idioma.etiqueta">
           <button type="button" data-idioma="es" data-t="idioma.es"></button>
@@ -35,52 +30,32 @@
           <h1 id="titulo-inicio" data-t="app.nombre"></h1>
           <p class="lema" data-t="app.lema"></p>
         </div>
-        <p class="descripcion" data-t="inicio.descripcion"></p>
-        <ul class="ventajas">
-          <li><span class="icono" aria-hidden="true">🔒</span><span data-t="inicio.privacidad"></span></li>
-        </ul>
+        <ol id="pasos" class="pasos"></ol>
 
         <div id="estado-modelo" class="estado-modelo" role="status" aria-live="polite">
           <span class="spinner" aria-hidden="true"></span>
           <span id="estado-texto" data-t="inicio.cargando"></span>
         </div>
+        <button id="btn-empezar" class="boton primario grande pulso" type="button" disabled data-t="inicio.botonEmpezar"></button>
 
-        <button id="btn-empezar" class="boton primario grande" type="button" disabled data-t="inicio.botonEmpezar"></button>
-        <button id="btn-acerca" class="boton enlace" type="button" data-t="inicio.acercaDe"></button>
-      </section>
-
-      <!-- MODO FERIA: pantalla de presentación -->
-      <section id="pantalla-feria" class="pantalla" aria-labelledby="titulo-feria">
-        <div class="feria-cabecera">
-          <img src="/icons/icono.svg" alt="" width="84" height="84" />
-          <div>
-            <h1 id="titulo-feria" data-t="feria.titulo"></h1>
-            <p class="lema" data-t="feria.lema"></p>
-          </div>
-        </div>
-        <ol id="feria-pasos" class="feria-pasos"></ol>
-        <div class="feria-fila">
-          <div class="tarjeta feria-contador">
-            <p class="feria-numero" id="feria-personas">0</p>
-            <p class="feria-etiqueta" data-t="feria.contador"></p>
-            <ul class="feria-colores">
-              <li data-color="verde"><b id="feria-verde">0</b> <span data-t="feria.verdes"></span></li>
-              <li data-color="amarillo"><b id="feria-amarillo">0</b> <span data-t="feria.amarillos"></span></li>
-              <li data-color="rojo"><b id="feria-rojo">0</b> <span data-t="feria.rojos"></span></li>
-            </ul>
-          </div>
-          <div class="tarjeta feria-qr">
+        <div class="fila-inicio">
+          <button id="btn-ir-registro" class="tarjeta contador" type="button">
+            <span class="contador-numero" id="hoy-personas">0</span>
+            <span class="contador-etiqueta" data-t="registro.hoy"></span>
+            <span class="contador-colores">
+              <span data-color="verde"><b id="hoy-verde">0</b></span>
+              <span data-color="amarillo"><b id="hoy-amarillo">0</b></span>
+              <span data-color="rojo"><b id="hoy-rojo">0</b></span>
+            </span>
+            <span class="contador-ver" data-t="registro.ver"></span>
+          </button>
+          <div class="tarjeta qr-caja">
             <canvas id="qr" width="220" height="220" aria-hidden="true"></canvas>
-            <p class="feria-etiqueta" data-t="feria.descarga"></p>
-            <p class="nota" data-t="feria.descargaNota"></p>
+            <span class="contador-etiqueta" data-t="inicio.descarga"></span>
           </div>
         </div>
-        <button id="btn-feria-empezar" class="boton primario grande pulso" type="button" data-t="feria.botonEmpezar"></button>
-        <p class="nota centro" data-t="feria.aviso"></p>
-        <div class="fila-enlaces">
-          <button id="btn-feria-reiniciar" class="boton enlace" type="button" data-t="feria.reiniciar"></button>
-          <button id="btn-feria-salir" class="boton enlace" type="button" data-t="feria.salir"></button>
-        </div>
+        <p class="nota centro" data-t="inicio.privacidad"></p>
+        <button id="btn-acerca" class="boton enlace" type="button" data-t="inicio.acercaDe"></button>
       </section>
 
       <!-- 2. AVISO -->
@@ -94,6 +69,21 @@
           <input id="chk-entiendo" type="checkbox" />
           <span data-t="aviso.casilla"></span>
         </label>
+        <details class="tarjeta ayuda" id="bloque-ayuda">
+          <summary data-t="aviso.ayudaTitulo"></summary>
+          <p class="nota" data-t="aviso.ayudaDetalle"></p>
+          <label class="casilla">
+            <input id="chk-guardar-foto" type="checkbox" />
+            <span data-t="aviso.ayudaCasilla"></span>
+          </label>
+          <fieldset id="etiquetas-ayuda" class="etiquetas-vol" disabled>
+            <legend data-t="aviso.etiquetaTitulo"></legend>
+            <label class="opcion"><input type="radio" name="etiqueta" value="" checked /><span data-t="aviso.etiquetas.nose"></span></label>
+            <label class="opcion"><input type="radio" name="etiqueta" value="normal" /><span data-t="aviso.etiquetas.normal"></span></label>
+            <label class="opcion"><input type="radio" name="etiqueta" value="catarata" /><span data-t="aviso.etiquetas.catarata"></span></label>
+            <label class="opcion"><input type="radio" name="etiqueta" value="ojo_rojo" /><span data-t="aviso.etiquetas.ojo_rojo"></span></label>
+          </fieldset>
+        </details>
         <button id="btn-dos-ojos" class="boton primario grande" type="button" disabled>
           <span class="icono-boton" aria-hidden="true">👀</span><span data-t="aviso.botonDosOjos"></span>
         </button>
@@ -190,27 +180,17 @@
         <button id="btn-resultado-inicio" class="boton enlace" type="button" data-t="resultado.botonInicio"></button>
       </section>
 
-      <!-- MODO VOLUNTARIOS -->
-      <section id="pantalla-voluntarios" class="pantalla" aria-labelledby="titulo-voluntarios">
-        <h2 id="titulo-voluntarios" data-t="voluntarios.titulo"></h2>
-        <p data-t="voluntarios.descripcion"></p>
-        <ul id="voluntarios-reglas" class="lista-reglas"></ul>
-        <fieldset class="tarjeta etiquetas-vol">
-          <legend data-t="voluntarios.etiquetaTitulo"></legend>
-          <label class="opcion"><input type="radio" name="etiqueta-vol" value="normal" checked /><span data-t="voluntarios.etiquetas.normal"></span></label>
-          <label class="opcion"><input type="radio" name="etiqueta-vol" value="catarata" /><span data-t="voluntarios.etiquetas.catarata"></span></label>
-          <label class="opcion"><input type="radio" name="etiqueta-vol" value="ojo_rojo" /><span data-t="voluntarios.etiquetas.ojo_rojo"></span></label>
-        </fieldset>
-        <label class="casilla">
-          <input id="chk-consentimiento" type="checkbox" />
-          <span data-t="voluntarios.consentimiento"></span>
-        </label>
-        <p id="voluntarios-cuenta" class="contador-vol"></p>
-        <button id="btn-vol-tomar" class="boton primario" type="button" disabled data-t="voluntarios.botonTomar"></button>
-        <button id="btn-vol-descargar" class="boton secundario" type="button" data-t="voluntarios.botonDescargar"></button>
-        <p id="mensaje-vol" class="mensaje" role="status" hidden></p>
-        <button id="btn-vol-borrar" class="boton enlace peligro" type="button" data-t="voluntarios.botonBorrar"></button>
-        <button id="btn-vol-salir" class="boton enlace" type="button" data-t="voluntarios.salir"></button>
+      <!-- REGISTRO DE OJOS -->
+      <section id="pantalla-registro" class="pantalla" aria-labelledby="titulo-registro">
+        <h2 id="titulo-registro" data-t="registro.titulo"></h2>
+        <p class="nota" data-t="registro.descripcion"></p>
+        <dl id="registro-totales" class="totales"></dl>
+        <ul id="registro-lista" class="registro-lista"></ul>
+        <p id="registro-vacio" class="nota centro" hidden data-t="registro.vacio"></p>
+        <button id="btn-reg-descargar" class="boton primario" type="button" data-t="registro.descargar"></button>
+        <p id="mensaje-reg" class="mensaje" role="status" hidden></p>
+        <button id="btn-reg-borrar" class="boton enlace peligro" type="button" data-t="registro.borrar"></button>
+        <button class="boton enlace" type="button" data-ir="inicio" data-t="captura.volver"></button>
       </section>
 
       <!-- ACERCA DE -->
@@ -227,9 +207,7 @@
         <p data-t="acerca.tutor"></p>
         <p data-t="acerca.aval"></p>
         <p class="nota" data-t="acerca.codigo"></p>
-        <h3 data-t="acerca.herramientas"></h3>
-        <button id="btn-ir-feria" class="boton secundario" type="button" data-t="acerca.botonFeria"></button>
-        <button id="btn-ir-voluntarios" class="boton secundario" type="button" data-t="acerca.botonVoluntarios"></button>
+        <button id="btn-acerca-registro" class="boton secundario" type="button" data-t="registro.titulo"></button>
         <button class="boton enlace" type="button" data-ir="inicio" data-t="acerca.cerrar"></button>
       </section>
     </main>

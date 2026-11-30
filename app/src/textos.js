@@ -27,6 +27,12 @@ export const ES = {
       'No se pudo cargar el analizador. Revisa tu conexión y vuelve a abrir la app.',
     botonEmpezar: 'Empezar',
     acercaDe: 'Acerca de OjoSano',
+    descarga: 'Descarga la app',
+    pasos: [
+      ['📷', 'Toma una foto de tu ojo', 'La app te guía con voz y la foto se toma sola.'],
+      ['🧠', 'La IA la analiza', 'Aquí mismo, en el celular, sin internet.'],
+      ['🚦', 'Mira el semáforo', 'Verde, amarillo o rojo, y te dice si conviene ir al especialista.'],
+    ],
     demoActivado: 'Modo demo activado',
     demoDesactivado: 'Modo demo desactivado',
   },
@@ -42,6 +48,18 @@ export const ES = {
     botonContinuar: 'Continuar',
     botonDosOjos: 'Revisar los dos ojos',
     botonUnOjo: 'Solo un ojo',
+    // Permiso opcional para guardar las fotos (registro para mejorar el modelo).
+    ayudaTitulo: 'Ayuda a mejorar OjoSano (opcional)',
+    ayudaDetalle:
+      'Si aceptas, las fotos de tus ojos se guardan solo en este celular, sin tu nombre, para revisar y mejorar el modelo. Si eres menor de edad, pide permiso a tu representante.',
+    ayudaCasilla: 'Acepto que se guarden las fotos de mis ojos',
+    etiquetaTitulo: '¿Qué sabes de tus ojos?',
+    etiquetas: {
+      nose: 'No sé / prefiero no decir',
+      normal: 'Están sanos (sin problemas conocidos)',
+      catarata: 'Un médico me dijo que tengo catarata',
+      ojo_rojo: 'Tengo el ojo rojo en este momento',
+    },
   },
 
   ojos: {
@@ -143,7 +161,7 @@ export const ES = {
       vistas === 1
         ? `Se analizó 1 imagen aquí mismo, en tu celular, en ${ms} ms.`
         : `Se analizaron ${vistas} imágenes aquí mismo, en tu celular, en ${ms} ms.`,
-    volviendo: (s) => `Volviendo a la presentación en ${s} s`,
+    volviendo: (s) => `Volviendo al inicio en ${s} s`,
     etiquetaVerde: 'Sin signos visibles',
     etiquetaAmarillo: 'Foto no concluyente',
     etiquetaRojo: 'Conviene revisar',
@@ -205,13 +223,33 @@ export const ES = {
     aval: 'Aval del especialista: pendiente',
     codigo: 'Código bajo licencia MIT.',
     cerrar: 'Cerrar',
-    herramientas: 'Herramientas para la feria',
-    botonFeria: 'Modo feria (presentación)',
-    botonVoluntarios: 'Modo voluntarios (fotos para mejorar el modelo)',
     detector: 'Detector de "¿es un ojo?"',
     detectorSi: 'activo',
     detectorNo: 'no instalado',
     traduccion: 'Traducción al kichwa: borrador, pendiente de revisión por una persona hablante.',
+  },
+
+  registro: {
+    titulo: 'Registro de ojos',
+    descripcion:
+      'Cada ojo analizado en este celular queda anotado aquí (sin nombres). Las fotos solo se guardan si la persona dio permiso.',
+    hoy: 'Personas revisadas hoy',
+    ver: 'Ver registro',
+    total: 'Ojos analizados',
+    personas: 'Personas',
+    conFoto: 'Con foto (con permiso)',
+    verdes: 'Sin signos visibles',
+    amarillos: 'No concluyentes',
+    rojos: 'Conviene revisar',
+    vacio: 'Todavía no hay ojos en el registro.',
+    conFotoEtiqueta: 'con foto',
+    descargar: 'Descargar registro (.zip)',
+    borrar: 'Borrar todo el registro',
+    confirmarBorrar: 'Toca otra vez para borrar todo el registro.',
+    borrado: 'Registro borrado.',
+    guardadaFoto: 'Foto guardada en el registro. ¡Gracias por ayudar!',
+    compartirTitulo: 'Registro de OjoSano',
+    compartirTexto: 'Registro de ojos analizados con OjoSano (fotos solo con permiso).',
   },
 
   idioma: {
@@ -220,58 +258,6 @@ export const ES = {
     qu: 'Kichwa',
   },
 
-  feria: {
-    titulo: 'OjoSano',
-    lema: 'Revisa tus ojos con inteligencia artificial',
-    pasos: [
-      ['📷', 'Toma una foto de tu ojo', 'La app te guía con voz y la foto se toma sola.'],
-      ['🧠', 'La IA la analiza', 'En el mismo celular, sin internet, en menos de un segundo.'],
-      ['🚦', 'Mira el semáforo', 'Verde, amarillo o rojo, y te dice si conviene ir al especialista.'],
-    ],
-    contador: 'Personas revisadas hoy',
-    verdes: 'sin signos',
-    amarillos: 'repetir foto',
-    rojos: 'conviene revisar',
-    descarga: 'Descarga la app',
-    descargaNota: 'Escanea con la cámara del celular',
-    botonEmpezar: 'Empezar',
-    salir: 'Salir del modo feria',
-    reiniciar: 'Poner el contador en cero',
-    reiniciado: 'Contador en cero.',
-    activado: 'Modo feria activado',
-    desactivado: 'Modo feria desactivado',
-    aviso: 'Proyecto escolar de tamizaje. No da diagnósticos.',
-  },
-
-  voluntarios: {
-    titulo: 'Modo voluntarios',
-    descripcion:
-      'Sirve para juntar fotos reales de celular y medir (y mejorar) el modelo. Las fotos se guardan solo en este celular hasta que las descargues.',
-    reglas: [
-      'Pide permiso a cada persona. Si es menor de edad, también a su representante.',
-      'No escribas nombres: cada foto se guarda solo con un número.',
-      'Elige qué ojo es según lo que sabe la persona, no según la app.',
-    ],
-    consentimiento: 'La persona (y su representante, si es menor) aceptó que su foto se use para mejorar OjoSano.',
-    etiquetaTitulo: '¿Cómo es este ojo?',
-    etiquetas: {
-      normal: 'Sano (sin problemas conocidos)',
-      catarata: 'Catarata confirmada por un médico',
-      ojo_rojo: 'Ojo rojo en este momento',
-    },
-    guardadas: (n) => (n === 1 ? '1 foto guardada' : `${n} fotos guardadas`),
-    botonTomar: 'Tomar fotos',
-    botonDescargar: 'Descargar fotos (.zip)',
-    botonBorrar: 'Borrar todas las fotos',
-    confirmarBorrar: 'Toca otra vez para borrar todas las fotos.',
-    borradas: 'Fotos borradas.',
-    guardada: (n) => `Foto guardada para mejorar el modelo (${n}).`,
-    sinFotos: 'Todavía no hay fotos guardadas.',
-    activo: 'Modo voluntarios',
-    salir: 'Salir del modo voluntarios',
-    compartirTitulo: 'Fotos de voluntarios de OjoSano',
-    compartirTexto: 'Fotos de voluntarios para medir el modelo de OjoSano (con consentimiento).',
-  },
 
   prueba: {
     banner:

@@ -2,7 +2,7 @@
 // compartir.js — Envía la(s) foto(s) y el resultado al especialista.
 //
 // Es la ÚNICA salida de datos de la app, y solo ocurre si la persona
-// toca "Enviar al especialista" (o descarga las fotos del modo voluntarios).
+// toca "Enviar al especialista" (o descarga el registro de ojos).
 //
 // 0. Dentro de la app de Android o iPhone: menú de compartir del sistema.
 // 1. Si el navegador lo permite, usa la Web Share API (WhatsApp, correo…).

@@ -49,8 +49,8 @@ ojosano/
         ├── compartir.js       # Web Share API con respaldo de descarga
         ├── guia.js            # guía en vivo (luz, distancia, enfoque) y disparo automático
         ├── calor.js           # mapa de calor "dónde miró la IA"
-        ├── feria.js           # contador y código QR del modo feria
-        ├── voluntarios.js     # fotos de voluntarios (IndexedDB) y exportación .zip
+        ├── qr.js              # código QR para descargar la app
+        ├── registro.js        # registro de ojos (IndexedDB) y exportación .zip
         ├── zip.js             # arma el .zip en el navegador
         ├── textos.js          # TODOS los textos en español (+ selector de idioma)
         ├── textos_kichwa.js   # borrador en kichwa (revisar con hablante)
@@ -151,9 +151,9 @@ python pipeline.py --dataset ruta/al/dataset-de-mendeley.zip
    - 🔴 **Rojo**: "catarata" u "ojo rojo" ≥ 70 %; recomienda consulta.
 6. **Compartir** (solo si algún ojo sale amarillo o rojo): una sola imagen con las fotos de los dos ojos y su resultado, más un texto con fecha, clase y confianza.
 
-**Modo feria** (Acerca de → *Modo feria*): pantalla de presentación con los 3 pasos, **contador de personas revisadas hoy** (solo números, guardados en el aparato, se reinicia cada día) y **código QR** para descargar la app (página de Releases; se cambia en `app/src/feria.js`). Después de 45 s sin tocar el resultado, vuelve sola a la presentación y borra las fotos. Ideal para dejar una tablet o laptop en el stand.
+**Un solo modo**: la pantalla de inicio sirve también como presentación para la feria: los 3 pasos, el **contador de personas revisadas hoy** (con sus colores) y un **código QR** para descargar la app (página de Releases; se cambia en `app/src/qr.js`). Después de 45 s sin tocar el resultado, la app vuelve sola al inicio y borra las fotos de la memoria.
 
-**Modo voluntarios** (Acerca de → *Modo voluntarios*): para juntar fotos reales de celular, **con permiso** de cada persona (y de su representante si es menor). Se elige la etiqueta (sano / catarata confirmada / ojo rojo), se marca el consentimiento y se toman fotos normalmente. Las fotos se guardan **solo en ese celular**, sin nombres, y el botón *Descargar fotos (.zip)* las entrega en carpetas por etiqueta con un `datos.csv` (lo que dijo la app de cada una). Ese zip va directo al pipeline (ver abajo).
+**Registro de ojos** (tocar el contador, o Acerca de → *Registro de ojos*): cada ojo analizado queda anotado **solo en ese celular**, sin nombres: fecha, qué ojo, color, clase y confianza. La **foto** se guarda únicamente si la persona marca, en el aviso, *"Acepto que se guarden las fotos de mis ojos"* (y su representante si es menor); ahí también puede decir qué sabe de sus ojos (sanos / catarata diagnosticada / ojo rojo / no sabe), que sirve de etiqueta. *Descargar registro (.zip)* entrega las fotos en carpetas por etiqueta (`normal/`, `catarata/`, `ojo_rojo/`, `sin_etiqueta/`) y un `registro.csv` con todas las filas. Ese zip va directo al pipeline (ver abajo).
 
 **Modo demo** (para la exposición): toca **5 veces el logo** en la pantalla de inicio. Después de aceptar el aviso aparece la galería de 9 fotos del dataset en lugar de la cámara. Toca 5 veces otra vez para desactivarlo.
 
@@ -161,14 +161,14 @@ python pipeline.py --dataset ruta/al/dataset-de-mendeley.zip
 
 **Acerca de**: versión del modelo, métricas reales (desde `labels.json`), si el detector de ojos está activo, dataset y licencia, equipo y aval del especialista. Los nombres se editan en `app/src/textos.js` (busca `TODO`).
 
-### Medir y mejorar con fotos de voluntarios
+### Medir y mejorar con el registro de ojos
 
 ```bash
 cd ml
 # Solo medir el modelo actual con las fotos del zip (no entrena nada):
-python pipeline.py --solo propias --propias fotos_ojosano_2026-12-01.zip
+python pipeline.py --solo propias --propias registro_ojosano_2026-12-01.zip
 # Reentrenar usando el 70 % de esas fotos (el otro 30 % queda para medir):
-python pipeline.py --dataset dataset-de-mendeley.zip --propias fotos_ojosano.zip --entrenar-con-propias \
+python pipeline.py --dataset dataset-de-mendeley.zip --propias registro_ojosano.zip --entrenar-con-propias \
                    --negativas carpeta_imagenette
 ```
 
