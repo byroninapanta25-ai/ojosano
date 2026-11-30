@@ -124,7 +124,16 @@ function obtenerPiezas() {
   const base = modelo.layers.find((l) => l.getClassName() === 'Functional' || l.getClassName() === 'Model');
   const densa = capa('clases') ?? modelo.layers[modelo.layers.length - 1];
   const [W, b] = densa.getWeights(); // W: [1280, 3], b: [3]
-  piezas = { reescalado: capa('preprocesado'), base, W, b };
+  // Submodelo: imagen → (mapa 7 × 7 × 1280, huellas 1280). predict() es más rápido
+  // que ir capa por capa.
+  let sub = null;
+  try {
+    const gap = capa('gap');
+    sub = tf.model({ inputs: modelo.inputs, outputs: [gap.input, gap.output] });
+  } catch (e) {
+    console.warn('Sin submodelo, se usa el camino lento', e);
+  }
+  piezas = { reescalado: capa('preprocesado'), base, W, b, sub };
   return piezas;
 }
 
@@ -141,9 +150,11 @@ function espejo(canvas) {
 }
 
 /**
- * Analiza dos fotos del MISMO ojo (la segunda en espejo) en un solo cálculo
- * y promedia el resultado. Si el modelo opina lo mismo en las dos, el
- * resultado es estable; si cambia de opinión, la foto es dudosa.
+ * Analiza un ojo de forma "adaptativa":
+ *  - Primero la foto tal cual. Si el resultado es claro (≥ 90 % y el detector
+ *    está seguro), listo: es lo más rápido.
+ *  - Si no es claro, analiza también la segunda foto en espejo y promedia.
+ *    Si las dos no opinan lo mismo, la foto se marca como dudosa (amarillo).
  *
  * @param fotos  lista de <canvas> 224 × 224 (la primera es la que se muestra)
  * @returns {{
@@ -156,48 +167,36 @@ function espejo(canvas) {
  *   ms: number
  * }}
  */
-export async function analizarFotos(fotos) {
+export async function analizarFotos(fotos, { forzarDos = false } = {}) {
   if (!modelo) throw new Error('El modelo todavía no está cargado');
   const inicio = performance.now();
-  const { reescalado, base, W, b } = obtenerPiezas();
-  // Vistas: una foto normal y la siguiente en espejo (2 vistas = rápido y estable).
-  // Con una sola foto, se usa ella misma y su espejo.
-  const vistas = fotos.length === 1 ? [fotos[0], espejo(fotos[0])] : fotos.map((f, i) => (i % 2 ? espejo(f) : f));
-
-  const [probsT, mapaT, huellasT] = tf.tidy(() => {
-    let x = tf.stack(vistas.map((c) => tf.browser.fromPixels(c).toFloat()));
-    if (info.preprocesado === 'menos1_1') x = x.div(127.5).sub(1);
-    const mapa = base.apply(reescalado ? reescalado.apply(x) : x); // [N, 7, 7, 1280]
-    const huellas = mapa.mean([1, 2]); // [N, 1280] (= capa "gap")
-    const probs = tf.softmax(huellas.matMul(W).add(b)); // [N, 3]
-    return [probs, mapa.slice([0], [1]).squeeze([0]), huellas];
-  });
-
-  const probs = await probsT.array();
   const clases = info.clases;
-  const promedio = clases.map((_, j) => probs.reduce((s, p) => s + p[j], 0) / probs.length);
-  const ganadora = promedio.indexOf(Math.max(...promedio));
-  const acuerdo = probs.filter((p) => p.indexOf(Math.max(...p)) === ganadora).length / probs.length;
 
-  // Mapa de calor (CAM): suma de los 1280 mapas pesados por cuánto aportan a la clase ganadora.
+  // 1ª vista: la foto tal cual. Si el resultado es claro, no hace falta más (rápido).
+  const primera = await pasada(fotos[0], true);
+  const vistas = [primera];
+  const clara = (v) =>
+    Math.max(...v.probs) >= SEGURIDAD && (v.esOjo === null || v.esOjo >= 0.9 || v.esOjo <= 0.1);
+
+  // 2ª vista solo si la primera no es clara: la siguiente foto (o la misma) en espejo.
+  if (forzarDos || !clara(primera)) {
+    vistas.push(await pasada(espejo(fotos[1] ?? fotos[0]), false));
+  }
+
+  const promedio = clases.map((_, j) => vistas.reduce((s, v) => s + v.probs[j], 0) / vistas.length);
+  const ganadora = promedio.indexOf(Math.max(...promedio));
+  const acuerdo =
+    vistas.filter((v) => v.probs.indexOf(Math.max(...v.probs)) === ganadora).length / vistas.length;
+  const esOjo = detectorOjo ? vistas.reduce((s, v) => s + v.esOjo, 0) / vistas.length : null;
+
+  // Mapa de calor (CAM) de la primera foto: los 1280 mapas pesados por cuánto aportan a la clase ganadora.
   const calorT = tf.tidy(() => {
-    const cam = mapaT.mul(W.slice([0, ganadora], [-1, 1]).reshape([1, 1, -1])).sum(2).relu();
+    const cam = primera.mapa.mul(W_(ganadora)).sum(2).relu();
     return cam.div(cam.max().add(1e-6));
   });
   const ladoCalor = calorT.shape[0];
   const calor = await calorT.data();
-
-  // ¿Es un ojo? Detector pequeño entrenado aparte (es_ojo.json): promedio de todas las vistas.
-  let esOjo = null;
-  if (detectorOjo) {
-    const pT = tf.tidy(() =>
-      tf.sigmoid(huellasT.matMul(detectorOjo.w).add(detectorOjo.b)).mean()
-    );
-    esOjo = (await pT.data())[0];
-    pT.dispose();
-  }
-
-  tf.dispose([probsT, mapaT, huellasT, calorT]);
+  tf.dispose([calorT, primera.mapa]);
 
   const probabilidades = {};
   clases.forEach((c, i) => (probabilidades[c] = promedio[i]));
@@ -212,10 +211,50 @@ export async function analizarFotos(fotos) {
   };
 }
 
+// Si la clase ganadora llega a este valor en la 1ª vista, no se analiza la 2ª.
+const SEGURIDAD = 0.9;
+
+/** Columna de pesos de una clase, con forma [1, 1, 1280] para multiplicar el mapa. */
+function W_(clase) {
+  const { W } = obtenerPiezas();
+  return W.slice([0, clase], [-1, 1]).reshape([1, 1, -1]);
+}
+
+/**
+ * Pasa UNA imagen por el modelo. Devuelve probabilidades, "¿es ojo?" y,
+ * si conMapa, el mapa 7 × 7 × 1280 (tensor: hay que liberarlo después).
+ */
+async function pasada(canvas, conMapa) {
+  const { reescalado, base, W, b, sub } = obtenerPiezas();
+  const [probsT, mapaT] = tf.tidy(() => {
+    let x = tf.browser.fromPixels(canvas).toFloat().expandDims(0);
+    if (info.preprocesado === 'menos1_1') x = x.div(127.5).sub(1);
+    let mapa, huellas;
+    if (sub) {
+      [mapa, huellas] = sub.predict(x); // [1, 7, 7, 1280] y [1, 1280]
+    } else {
+      mapa = base.apply(reescalado ? reescalado.apply(x) : x);
+      huellas = mapa.mean([1, 2]); // (= capa "gap")
+    }
+    const probs = tf.softmax(huellas.matMul(W).add(b)).squeeze([0]);
+    const ojo = detectorOjo ? tf.sigmoid(huellas.matMul(detectorOjo.w).add(detectorOjo.b)).reshape([1]) : tf.zeros([1]);
+    // Todo en un solo tensor para leerlo de la GPU de una vez (cada lectura cuesta tiempo).
+    return [tf.concat([probs, ojo]), conMapa ? mapa.squeeze([0]) : null];
+  });
+  const datos = await probsT.data();
+  probsT.dispose();
+  const n = info.clases.length;
+  return {
+    probs: Array.from(datos.slice(0, n)),
+    esOjo: detectorOjo ? datos[n] : null,
+    mapa: mapaT,
+  };
+}
+
 /**
  * "Calentamiento": la primera vez que se usa, la tarjeta gráfica tarda en
  * preparar sus programas. Se hace con imágenes vacías del MISMO tamaño que
- * las reales (2 vistas), justo después de cargar,
+ * las reales (1 imagen), justo después de cargar,
  * mientras la persona lee el aviso. Así la foto real se analiza rápido.
  */
 let calentado = null;
@@ -224,7 +263,7 @@ export function calentarModelo() {
     const vacia = document.createElement('canvas');
     vacia.width = TAMANO;
     vacia.height = TAMANO;
-    calentado = analizarFotos([vacia, vacia]).catch(() => null);
+    calentado = analizarFotos([vacia], { forzarDos: true }).catch(() => null);
   }
   return calentado;
 }

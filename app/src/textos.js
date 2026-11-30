@@ -140,7 +140,9 @@ export const ES = {
     explicaCalor:
       'Las zonas rojas y amarillas son las que más pesaron en el análisis. Si están fuera del ojo, la foto no es confiable.',
     tiempoVarias: (vistas, ms) =>
-      `Se analizaron ${vistas} imágenes aquí mismo, en tu celular, en ${ms} ms.`,
+      vistas === 1
+        ? `Se analizó 1 imagen aquí mismo, en tu celular, en ${ms} ms.`
+        : `Se analizaron ${vistas} imágenes aquí mismo, en tu celular, en ${ms} ms.`,
     volviendo: (s) => `Volviendo a la presentación en ${s} s`,
     etiquetaVerde: 'Sin signos visibles',
     etiquetaAmarillo: 'Foto no concluyente',
