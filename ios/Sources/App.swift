@@ -42,6 +42,7 @@ final class EsquemaLocal: NSObject, WKURLSchemeHandler {
             "Content-Type": EsquemaLocal.tipo(archivo.pathExtension.lowercased()),
             "Content-Length": String(datos.count),
             "Cache-Control": "no-cache",
+            "Access-Control-Allow-Origin": "*",
         ]
         let respuesta = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: cabeceras)!
         tarea.didReceive(respuesta)
@@ -60,6 +61,7 @@ final class EsquemaLocal: NSObject, WKURLSchemeHandler {
         case "png": return "image/png"
         case "jpg", "jpeg": return "image/jpeg"
         case "svg": return "image/svg+xml"
+        case "txt": return "text/plain; charset=utf-8"
         default: return "application/octet-stream"
         }
     }
@@ -84,6 +86,33 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         };
         """
         ucc.addUserScript(WKUserScript(source: puente, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Si algo falla al arrancar, se muestra el error en pantalla (para poder corregirlo).
+        let errores = """
+        (function () {
+          function mostrar(m) {
+            try {
+              var d = document.getElementById('__err');
+              if (!d) {
+                d = document.createElement('pre'); d.id = '__err';
+                d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#b00020;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap;border-radius:8px;max-height:40vh;overflow:auto';
+                (document.body || document.documentElement).appendChild(d);
+              }
+              d.textContent += m + '\\n';
+            } catch (e) {}
+          }
+          window.addEventListener('error', function (e) {
+            mostrar('Error: ' + (e.message || e.type) + ' ' + (e.filename || (e.target && (e.target.src || e.target.href)) || '') + ':' + (e.lineno || ''));
+          }, true);
+          window.addEventListener('unhandledrejection', function (e) {
+            var r = e.reason; mostrar('Promesa: ' + (r && (r.stack || r.message) || r));
+          });
+          setTimeout(function () {
+            var b = document.getElementById('btn-empezar');
+            if (b && !b.textContent) mostrar('La app no arranco (sin textos despues de 8 s).');
+          }, 8000);
+        })();
+        """
+        ucc.addUserScript(WKUserScript(source: errores, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         ucc.add(self, name: "ojo")
         config.userContentController = ucc
 

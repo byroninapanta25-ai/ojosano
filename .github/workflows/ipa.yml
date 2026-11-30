@@ -18,12 +18,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
 
-      - name: Crear OjoSano.html (app + modelo en un solo archivo)
+      - name: Construir la app web (archivos separados + modelo)
         working-directory: app
-        run: npm ci && npm run html
+        run: npm ci && ARTIFACT=1 npx vite build
 
       - name: Copiar la app web al proyecto de iPhone
-        run: mkdir -p ios/www && cp OjoSano.html ios/www/index.html
+        run: |
+          mkdir -p ios/www && cp -R app/dist-artifact/. ios/www/
+          find ios/www -type f | head -40
 
       - name: Instalar XcodeGen y crear el proyecto de Xcode
         working-directory: ios
